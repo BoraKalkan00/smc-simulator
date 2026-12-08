@@ -1,1333 +1,414 @@
 <!DOCTYPE html>
-<html lang="tr" class="dark">
+<html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SMC / ICT 10.000x Monte Carlo Olasılık Simülatörü</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    colors: {
-                        tv: {
-                            bg: '#000000',
-                            panel: '#0b0e11',
-                            card: '#131722',
-                            border: '#1e222d',
-                            hover: '#2a2e39',
-                            blue: '#2962ff',
-                            green: '#089981',
-                            red: '#f23645',
-                            amber: '#f59e0b',
-                            text: '#d1d4dc',
-                            muted: '#787b86'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        body {
-            background-color: #000000;
-            color: #d1d4dc;
-            font-family: 'Inter', sans-serif;
-            overflow-x: hidden;
-        }
-        .mono {
-            font-family: 'JetBrains Mono', monospace;
-        }
-        /* Özel Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0b0e11;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #2a2e39;
-            border-radius: 3px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #434651;
-        }
-        .pulse-border {
-            animation: pulseBorder 2s infinite;
-        }
-        @keyframes pulseBorder {
-            0%, 100% { border-color: rgba(245, 158, 11, 0.5); }
-            50% { border-color: rgba(245, 158, 11, 1); }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMC AI Karar Asistanı</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script>
+tailwind.config = { theme: { extend: {
+  fontFamily: { sans: ['Inter','sans-serif'], mono: ['JetBrains Mono','monospace'] },
+  colors: { tv: { panel:'#0b0e11', card:'#131722', border:'#1e222d', hover:'#2a2e39', blue:'#2962ff', green:'#089981', red:'#f23645', amber:'#f59e0b', text:'#d1d4dc', muted:'#787b86' } }
+} } };
+</script>
+<style>
+  body { background:#000; color:#d1d4dc; font-family:'Inter',sans-serif; }
+  .mono { font-family:'JetBrains Mono',monospace; }
+  input, select { background:#131722; border:1px solid #1e222d; border-radius:8px; padding:8px 10px; color:#fff; font-size:13px; outline:none; width:100%; }
+  input:focus, select:focus { border-color:#2962ff; }
+  label { display:block; font-size:11px; color:#787b86; margin-bottom:4px; }
+</style>
 </head>
-<body class="min-h-screen flex flex-col selection:bg-tv-blue selection:text-white">
+<body class="min-h-screen">
 
-    <!-- EN ÜST YASAL UYARI ŞERİDİ (NFA) -->
-    <div class="bg-red-950/90 border-b-2 border-tv-red text-white px-4 py-2.5 text-center sticky top-0 z-50 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 text-xs sm:text-sm font-bold tracking-wide">
-            <span class="bg-tv-red text-white px-2 py-0.5 rounded uppercase text-[11px] font-extrabold tracking-wider shrink-0">
-                YATIRIM TAVSİYESİ DEĞİLDİR (NFA)
-            </span>
-            <span class="text-red-100">
-                Bu araç yalnızca istatistiksel Monte Carlo simülasyonu ve SMC/ICT teknik yapı analizi amaçlıdır. Gerçek işlemlerde tüm sorumluluk kullanıcıya aittir.
-            </span>
-        </div>
+<div class="bg-red-950/90 border-b-2 border-tv-red text-red-100 px-4 py-2 text-center text-xs font-semibold">
+  YATIRIM TAVSİYESİ DEĞİLDİR. Paper trading (sanal para) için tasarlandı. AI kararları hatalı olabilir; hiçbir sistem haftalık kârı garanti etmez.
+</div>
+
+<header class="bg-tv-panel border-b border-tv-border px-4 py-3">
+  <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-white font-bold text-lg">SMC AI Karar Asistanı</h1>
+      <p class="text-xs text-tv-muted">Ekran görüntüsünü at → AI ya "İŞLEM ALMA" der ya da limit, stop, hedef verir</p>
     </div>
+    <button id="settingsToggle" class="text-xs bg-tv-card hover:bg-tv-hover border border-tv-border px-3 py-2 rounded-lg">⚙ Ayarlar</button>
+  </div>
+</header>
 
-    <!-- ÜST BAR (HEADER) -->
-    <header class="bg-tv-panel border-b border-tv-border px-4 sm:px-6 py-3">
-        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-lg bg-tv-blue/20 border border-tv-blue flex items-center justify-center text-tv-blue font-bold">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
-                    </svg>
-                </div>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="text-white font-bold text-base sm:text-lg tracking-tight">SMC / ICT Quant Engine</h1>
-                        <span class="text-[10px] font-mono bg-tv-card border border-tv-border text-tv-green px-2 py-0.5 rounded">10.000x MC</span>
-                    </div>
-                    <p class="text-xs text-tv-muted">Görsel Yapı Okuma &amp; Kural Bazlı Olasılık Motoru</p>
-                </div>
-            </div>
+<main class="max-w-6xl mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-            <div class="flex items-center gap-2 sm:gap-3">
-                <button id="loadDemoBtn" type="button" class="text-xs bg-tv-card hover:bg-tv-hover text-tv-text border border-tv-border px-3 py-2 rounded-lg transition flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-tv-amber" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                    </svg>
-                    Örnek XAUUSD Senaryosu Yükle
-                </button>
-                <button id="resetAllBtn" type="button" class="text-xs bg-tv-card hover:bg-red-950/40 text-tv-muted hover:text-tv-red border border-tv-border px-3 py-2 rounded-lg transition">
-                    Sıfırla
-                </button>
-            </div>
+  <!-- SOL -->
+  <div class="lg:col-span-7 flex flex-col gap-5">
+
+    <!-- Ayarlar -->
+    <section id="settingsBox" class="bg-tv-panel border border-tv-border rounded-xl p-4 hidden">
+      <h2 class="text-white font-semibold text-sm mb-3">Ayarlar (bu tarayıcıda saklanır)</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="sm:col-span-2">
+          <label>Gemini API anahtarı (ücretsiz: aistudio.google.com)</label>
+          <input type="password" id="setKey" autocomplete="off" placeholder="AIza...">
         </div>
-    </header>
-
-    <!-- BİLDİRİM KUTUSU (ALERT YERİNE) -->
-    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
-
-    <!-- ANA İÇERİK -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        <!-- SOL KOLON: GÖRSEL YÜKLEME & DOĞRULAMA (5 SÜTUN) -->
-        <div class="lg:col-span-5 flex flex-col gap-5">
-
-            <!-- ADIM 1: EVRENSEL GRAFİK YÜKLEME KARTI -->
-            <section class="bg-tv-panel border border-tv-border rounded-xl p-4 sm:p-5">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-tv-blue text-white text-xs font-bold flex items-center justify-center">1</span>
-                        <h2 class="text-white font-semibold text-sm sm:text-base">Grafik Ekran Görüntüsü (SS)</h2>
-                    </div>
-                    <span class="text-[11px] font-mono text-tv-muted bg-tv-card px-2 py-0.5 rounded border border-tv-border">Ctrl+V Aktif</span>
-                </div>
-
-                <!-- Sürükle Bırak / Yükleme Alanı -->
-                <div id="dropZone" class="relative border-2 border-dashed border-tv-border hover:border-tv-blue bg-tv-card/50 rounded-xl p-6 text-center cursor-pointer transition group">
-                    <input type="file" id="fileInput" accept="image/*" class="hidden">
-                    
-                    <div id="uploadPlaceholder" class="flex flex-col items-center justify-center py-4">
-                        <div class="w-12 h-12 rounded-xl bg-tv-panel border border-tv-border group-hover:border-tv-blue flex items-center justify-center mb-3 transition">
-                            <svg class="w-6 h-6 text-tv-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                            </svg>
-                        </div>
-                        <p class="text-sm font-medium text-white mb-1">Grafiği sürükle-bırak, seç veya <span class="text-tv-blue underline">Ctrl+V</span> ile yapıştır</p>
-                        <p class="text-xs text-tv-muted max-w-xs">XAUUSD, Nasdaq 100, BIST (THYAO, YKBNK, Ziraat vb.), Kripto veya Forex ekran görüntüsü</p>
-                    </div>
-
-                    <!-- Yüklenen Görsel Önizleme -->
-                    <div id="previewWrapper" class="hidden relative">
-                        <img id="chartPreview" src="" alt="Yüklenen Grafik" class="w-full max-h-64 object-contain rounded-lg border border-tv-border bg-black">
-                        <div class="mt-3 flex items-center justify-between gap-2">
-                            <span id="fileNameBadge" class="text-xs font-mono text-tv-muted truncate">ekran_goruntusu.png</span>
-                            <button id="changeImageBtn" type="button" class="text-xs text-tv-blue hover:underline shrink-0">Görseli Değiştir</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Analiz Et Butonu -->
-                <button id="analyzeVisionBtn" type="button" disabled class="mt-4 w-full py-3 px-4 rounded-xl font-semibold text-sm bg-tv-blue hover:bg-blue-600 disabled:bg-tv-card disabled:text-tv-muted disabled:cursor-not-allowed text-white transition flex items-center justify-center gap-2 shadow-lg shadow-blue-950/20">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                    </svg>
-                    <span id="analyzeBtnText">Grafiği Yapay Zeka ile Oku</span>
-                </button>
-
-                <!-- Gemini API Anahtarı (yalnızca bu tarayıcıda saklanır) -->
-                <div class="mt-3">
-                    <label class="block text-[11px] font-medium text-tv-muted mb-1">Gemini API Anahtarı (AI okuma için, opsiyonel)</label>
-                    <input type="password" id="inputApiKey" placeholder="AIza... — yalnızca senin tarayıcında saklanır" autocomplete="off" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                    <p class="text-[10px] text-tv-muted mt-1">Anahtar yoksa seviyeleri elle girip simülasyonu yine çalıştırabilirsin. Ücretsiz anahtar: aistudio.google.com</p>
-                </div>
-
-                <!-- Analiz Alanı Altı NFA Hatırlatması -->
-                <div class="mt-3 p-2.5 rounded-lg bg-tv-card/80 border border-tv-border/80 text-[11px] text-tv-muted flex items-start gap-2">
-                    <span class="text-tv-amber font-bold shrink-0">NFA:</span>
-                    <span>Yapay zeka yalnızca ekrandaki pikselleri okur. Hatalı çizimi önlemek için aşağıdaki doğrulama adımında tüm seviyeleri kontrol edin.</span>
-                </div>
-            </section>
-
-            <!-- EKSİK / BELİRSİZ VERİ SORU PANELİ (DİNAMİK AÇILIR) -->
-            <section id="missingFieldsAlert" class="hidden bg-amber-950/30 border-2 border-tv-amber pulse-border rounded-xl p-4 sm:p-5">
-                <div class="flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-tv-amber/20 border border-tv-amber flex items-center justify-center text-tv-amber shrink-0 mt-0.5">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-                        </svg>
-                    </div>
-                    <div class="flex-1">
-                        <h3 class="text-tv-amber font-bold text-sm">Eksik / Belirsiz Bilgi Tespit Edildi — Lütfen Tamamlayın</h3>
-                        <p class="text-xs text-amber-200/80 mt-1">Yapay zeka aşağıdaki bilgileri grafikten net okuyamadı. Yanlış çizim ve hatalı olasılık oluşmaması için lütfen aşağıdaki kutuları doldurun:</p>
-                        <ul id="missingQuestionsList" class="mt-2.5 space-y-1.5 text-xs text-white list-disc list-inside bg-black/40 p-3 rounded-lg border border-amber-500/30">
-                        </ul>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ADIM 2: ZORUNLU SEVİYE DOĞRULAMA (SANITY CHECK) -->
-            <section id="sanityCheckSection" class="bg-tv-panel border border-tv-border rounded-xl p-4 sm:p-5">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-tv-blue text-white text-xs font-bold flex items-center justify-center">2</span>
-                        <h2 class="text-white font-semibold text-sm sm:text-base">Seviye Doğrulama (Sanity Check)</h2>
-                    </div>
-                    <span id="aiConfidenceBadge" class="hidden text-[11px] font-mono px-2 py-0.5 rounded bg-tv-card border border-tv-border text-tv-green">AI Okuma Hazır</span>
-                </div>
-
-                <p class="text-xs text-tv-muted mb-4">
-                    Yanlış Order Block veya FVG ile işlem açmamak için okunan değerleri kontrol edin, gerekirse elle düzeltin.
-                </p>
-
-                <form id="levelsForm" class="space-y-4">
-                    <!-- Parite, Zaman Dilimi, Güncel Fiyat -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Parite / Hisse *</label>
-                            <input type="text" id="inputAsset" placeholder="Örn: XAUUSD, THYAO" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Zaman Dilimi *</label>
-                            <select id="inputTimeframe" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                                <option value="">Seçiniz...</option>
-                                <option value="1m">1m (1 Dakika)</option>
-                                <option value="5m">5m (5 Dakika)</option>
-                                <option value="15m">15m (15 Dakika)</option>
-                                <option value="30m">30m (30 Dakika)</option>
-                                <option value="1H">1H (1 Saat)</option>
-                                <option value="4H">4H (4 Saat)</option>
-                                <option value="1D">1D (Günlük)</option>
-                                <option value="1W">1W (Haftalık)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Güncel Fiyat *</label>
-                            <input type="number" step="any" id="inputCurrentPrice" placeholder="0.00" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                        </div>
-                    </div>
-
-                    <!-- Yön (Bias) & Oynaklık Profili -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Piyasa Yapısı (Bias) *</label>
-                            <select id="inputBias" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                                <option value="BULLISH">BULLISH (Yükseliş / LONG)</option>
-                                <option value="BEARISH">BEARISH (Düşüş / SHORT)</option>
-                                <option value="RANGING">RANGING (Yatay / Likidite Avı)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Volatilite Rejimi</label>
-                            <select id="inputVolatility" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none transition">
-                                <option value="normal">Normal Piyasa Akışı</option>
-                                <option value="high">Yüksek Volatilite (Haber / Açılış)</option>
-                                <option value="low">Düşük Volatilite (Asya / Sıkışma)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Order Block (OB) Kutusu -->
-                    <div class="bg-tv-card/70 border border-tv-border rounded-lg p-3">
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-xs font-semibold text-white">Order Block (OB) Bölgesi *</span>
-                            <span id="obConfText" class="text-[10px] font-mono text-tv-muted">Güven: -</span>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <div>
-                                <label class="block text-[10px] text-tv-muted mb-1">OB Üst Sınır (High)</label>
-                                <input type="number" step="any" id="inputObHigh" placeholder="Üst fiyat" class="w-full bg-tv-panel border border-tv-border focus:border-tv-blue rounded px-2.5 py-1.5 text-xs font-mono text-white outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-tv-muted mb-1">OB Alt Sınır (Low)</label>
-                                <input type="number" step="any" id="inputObLow" placeholder="Alt fiyat" class="w-full bg-tv-panel border border-tv-border focus:border-tv-blue rounded px-2.5 py-1.5 text-xs font-mono text-white outline-none">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- FVG Kutusu -->
-                    <div class="bg-tv-card/70 border border-tv-border rounded-lg p-3">
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-xs font-semibold text-white">Fair Value Gap (FVG) Dengesizliği</span>
-                            <span id="fvgConfText" class="text-[10px] font-mono text-tv-muted">Güven: -</span>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2.5">
-                            <div>
-                                <label class="block text-[10px] text-tv-muted mb-1">FVG Üst Sınır (High)</label>
-                                <input type="number" step="any" id="inputFvgHigh" placeholder="Opsiyonel" class="w-full bg-tv-panel border border-tv-border focus:border-tv-blue rounded px-2.5 py-1.5 text-xs font-mono text-white outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-tv-muted mb-1">FVG Alt Sınır (Low)</label>
-                                <input type="number" step="any" id="inputFvgLow" placeholder="Opsiyonel" class="w-full bg-tv-panel border border-tv-border focus:border-tv-blue rounded px-2.5 py-1.5 text-xs font-mono text-white outline-none">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Swing High & Swing Low -->
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Likidite Swing High *</label>
-                            <input type="number" step="any" id="inputSwingHigh" placeholder="Tepe likidite" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-medium text-tv-muted mb-1">Likidite Swing Low *</label>
-                            <input type="number" step="any" id="inputSwingLow" placeholder="Dip likidite" class="w-full bg-tv-card border border-tv-border focus:border-tv-blue rounded-lg px-3 py-2 text-xs font-mono text-white outline-none">
-                        </div>
-                    </div>
-
-                    <!-- AI Yapı Notları -->
-                    <div id="aiNotesBox" class="hidden bg-tv-card border border-tv-border rounded-lg p-3">
-                        <div class="text-[11px] font-semibold text-tv-blue mb-1">AI Teknik Yapı Tespiti (BOS / CHoCH / Likidite):</div>
-                        <p id="aiNotesText" class="text-xs text-tv-text leading-relaxed"></p>
-                    </div>
-
-                    <!-- Onayla ve 10.000x Simülasyonu Başlat -->
-                    <button type="submit" id="runSimulationBtn" class="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-tv-green hover:bg-emerald-500 text-white transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                        </svg>
-                        Seviyeleri Onayla ve 10.000x Simülasyonu Başlat
-                    </button>
-                </form>
-            </section>
+        <div><label>Paper hesap bakiyesi</label><input type="number" id="setBalance" step="any"></div>
+        <div><label>Para birimi</label>
+          <select id="setCurrency"><option value="$">$ (USD)</option><option value="₺">₺ (TL)</option><option value="€">€ (EUR)</option></select>
         </div>
+      </div>
+      <p class="text-[11px] text-tv-muted mt-3">Kurallar sabit ve otomatik: işlem başı risk bakiyenin %0,5'i · günde en fazla 2 işlem · ödül riskin en az 2 katı · hafta +%1,5'e ulaşınca kilit · hafta −%2'ye inince dur.</p>
+    </section>
 
-        <!-- SAĞ KOLON: MONTE CARLO CANVAS & OLASILIK RAPORU (7 SÜTUN) -->
-        <div class="lg:col-span-7 flex flex-col gap-5">
+    <!-- Kural durumu -->
+    <section id="guardBanner" class="hidden rounded-xl p-3 text-sm font-semibold border"></section>
 
-            <!-- MONTE CARLO OLASILIK KONİSİ GRAFİĞİ -->
-            <section class="bg-tv-panel border border-tv-border rounded-xl p-4 sm:p-5 flex flex-col">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-tv-green text-white text-xs font-bold flex items-center justify-center">3</span>
-                        <h2 class="text-white font-semibold text-sm sm:text-base">10.000x Monte Carlo Fiyat Yolu Simülasyonu</h2>
-                    </div>
-                    <div class="flex items-center gap-3 text-[11px] font-mono">
-                        <span class="flex items-center gap-1 text-tv-green"><span class="w-2 h-2 rounded-full bg-tv-green"></span> TP Yolu</span>
-                        <span class="flex items-center gap-1 text-tv-red"><span class="w-2 h-2 rounded-full bg-tv-red"></span> SL Yolu</span>
-                        <span class="flex items-center gap-1 text-tv-blue"><span class="w-2 h-2 rounded-full bg-tv-blue"></span> Limit Giriş</span>
-                    </div>
-                </div>
-
-                <!-- Responsive Canvas Konteyneri -->
-                <div id="canvasWrapper" class="relative w-full h-72 sm:h-80 bg-black rounded-xl border border-tv-border overflow-hidden">
-                    <canvas id="mcCanvas" class="w-full h-full block"></canvas>
-                    
-                    <!-- Boş Durum Katmanı -->
-                    <div id="canvasEmptyState" class="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-6 text-center">
-                        <div class="w-12 h-12 rounded-full bg-tv-card border border-tv-border flex items-center justify-center mb-3 text-tv-muted">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
-                            </svg>
-                        </div>
-                        <p class="text-sm font-medium text-white mb-1">Simülasyon Bekleniyor</p>
-                        <p class="text-xs text-tv-muted max-w-md">Sol taraftan grafiği yükleyip seviyeleri onayladığınızda 10.000 farklı fiyat senaryosu burada canlı olarak çizilecektir.</p>
-                    </div>
-                </div>
-
-                <!-- Simülasyon İstatistik Çubuğu -->
-                <div class="mt-3 grid grid-cols-3 gap-2 text-center bg-tv-card border border-tv-border rounded-lg p-2.5 font-mono text-xs">
-                    <div>
-                        <span class="block text-[10px] text-tv-muted">Toplam İterasyon</span>
-                        <span id="statIterations" class="text-white font-bold">10.000 Senaryo</span>
-                    </div>
-                    <div class="border-x border-tv-border">
-                        <span class="block text-[10px] text-tv-muted">Emir Tetiklenme (Fill)</span>
-                        <span id="statFillRate" class="text-tv-blue font-bold">-</span>
-                    </div>
-                    <div>
-                        <span class="block text-[10px] text-tv-muted">Hesaplama Süresi</span>
-                        <span id="statExecTime" class="text-tv-text font-bold">-</span>
-                    </div>
-                </div>
-            </section>
-
-            <!-- NET OLASILIK RAPORU VE İŞLEM PLANI -->
-            <section id="reportSection" class="bg-tv-panel border border-tv-border rounded-xl p-4 sm:p-5">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <div>
-                        <h3 class="text-white font-bold text-base">İstatistiksel Olasılık Raporu &amp; Limit Emir Planı</h3>
-                        <p id="reportSubtitle" class="text-xs text-tv-muted">Kural bazlı SMC/ICT kesişimi ve 10.000 senaryo sonucu</p>
-                    </div>
-                    <div id="directionBadge" class="px-3 py-1 rounded-lg font-mono font-bold text-xs bg-tv-card border border-tv-border text-tv-muted">
-                        YÖN BEKLENİYOR
-                    </div>
-                </div>
-
-                <!-- BÜYÜK OLASILIK GÖSTERGELERİ -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                    <!-- TP Başarı İhtimali -->
-                    <div class="bg-emerald-950/20 border border-tv-green/40 rounded-xl p-4">
-                        <div class="flex items-center justify-between mb-1">
-                            <span class="text-xs font-semibold text-emerald-300">TP1 Başarı İhtimali</span>
-                            <span id="tp2ProbSub" class="text-[11px] font-mono text-emerald-400/80">TP2: -%</span>
-                        </div>
-                        <div class="flex items-baseline gap-2">
-                            <span id="tp1ProbValue" class="text-3xl sm:text-4xl font-extrabold font-mono text-tv-green">--%</span>
-                            <span class="text-xs text-emerald-200/70">hedefe ulaşma</span>
-                        </div>
-                        <div class="w-full bg-black/60 h-2 rounded-full mt-3 overflow-hidden">
-                            <div id="tp1ProbBar" class="bg-tv-green h-full transition-all duration-500" style="width: 0%"></div>
-                        </div>
-                    </div>
-
-                    <!-- SL / Geçersizleşme İhtimali -->
-                    <div class="bg-red-950/20 border border-tv-red/40 rounded-xl p-4">
-                        <div class="flex items-center justify-between mb-1">
-                            <span class="text-xs font-semibold text-red-300">SL / Geçersizleşme İhtimali</span>
-                            <span id="unfilledSub" class="text-[11px] font-mono text-red-300/70">Emir Almadan Kaçma: -%</span>
-                        </div>
-                        <div class="flex items-baseline gap-2">
-                            <span id="slProbValue" class="text-3xl sm:text-4xl font-extrabold font-mono text-tv-red">--%</span>
-                            <span class="text-xs text-red-200/70">stop olma riski</span>
-                        </div>
-                        <div class="w-full bg-black/60 h-2 rounded-full mt-3 overflow-hidden">
-                            <div id="slProbBar" class="bg-tv-red h-full transition-all duration-500" style="width: 0%"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- NET FİYAT SEVİYELERİ KARTLARI -->
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5 font-mono">
-                    <div class="bg-tv-card border border-tv-blue/50 rounded-lg p-3">
-                        <span class="block text-[10px] text-tv-blue uppercase font-semibold">Limit Giriş</span>
-                        <span id="planEntry" class="text-sm font-bold text-white mt-0.5 block">-</span>
-                    </div>
-                    <div class="bg-tv-card border border-tv-red/50 rounded-lg p-3">
-                        <span class="block text-[10px] text-tv-red uppercase font-semibold">Stop-Loss (SL)</span>
-                        <span id="planSl" class="text-sm font-bold text-tv-red mt-0.5 block">-</span>
-                    </div>
-                    <div class="bg-tv-card border border-tv-green/50 rounded-lg p-3">
-                        <span class="block text-[10px] text-tv-green uppercase font-semibold">Take-Profit 1</span>
-                        <span id="planTp1" class="text-sm font-bold text-tv-green mt-0.5 block">-</span>
-                    </div>
-                    <div class="bg-tv-card border border-tv-green/30 rounded-lg p-3">
-                        <span class="block text-[10px] text-emerald-400 uppercase font-semibold">Take-Profit 2</span>
-                        <span id="planTp2" class="text-sm font-bold text-emerald-300 mt-0.5 block">-</span>
-                    </div>
-                    <div class="col-span-2 sm:col-span-1 bg-tv-card border border-tv-border rounded-lg p-3">
-                        <span class="block text-[10px] text-tv-muted uppercase font-semibold">Risk / Ödül</span>
-                        <span id="planRR" class="text-sm font-bold text-tv-amber mt-0.5 block">-</span>
-                    </div>
-                </div>
-
-                <!-- KURAL BAZLI KONTROL LİSTESİ & ÖZET YORUM -->
-                <div class="bg-tv-card border border-tv-border rounded-xl p-4 mb-4">
-                    <h4 class="text-xs font-bold text-white uppercase tracking-wider mb-3">SMC / ICT Kural Bazlı Doğrulama Kontrol Listesi</h4>
-                    <div id="rulesChecklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                        <div class="flex items-center gap-2 text-tv-muted">
-                            <span class="w-4 h-4 rounded bg-tv-panel border border-tv-border inline-block"></span>
-                            <span>HTF / Piyasa Yapısı (Bias) Uyumu</span>
-                        </div>
-                        <div class="flex items-center gap-2 text-tv-muted">
-                            <span class="w-4 h-4 rounded bg-tv-panel border border-tv-border inline-block"></span>
-                            <span>Order Block (OB) Kurumsal Bölge Teması</span>
-                        </div>
-                        <div class="flex items-center gap-2 text-tv-muted">
-                            <span class="w-4 h-4 rounded bg-tv-panel border border-tv-border inline-block"></span>
-                            <span>FVG (Fair Value Gap) Dengesizlik Onayı</span>
-                        </div>
-                        <div class="flex items-center gap-2 text-tv-muted">
-                            <span class="w-4 h-4 rounded bg-tv-panel border border-tv-border inline-block"></span>
-                            <span>Likidite Havuzu (Swing High/Low) Hedefi</span>
-                        </div>
-                    </div>
-
-                    <div id="plainTurkishSummary" class="mt-3 pt-3 border-t border-tv-border text-xs text-tv-text leading-relaxed">
-                        Simülasyon çalıştırıldığında burada net olasılık özeti gösterilecektir.
-                    </div>
-                </div>
-
-                <!-- SONUÇ KARTI ALTI YASAL UYARI (NFA) -->
-                <div class="bg-red-950/40 border border-tv-red/60 rounded-lg p-3 text-xs text-red-200 flex items-center gap-2.5">
-                    <svg class="w-5 h-5 text-tv-red shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-                    </svg>
-                    <span>
-                        <strong>YATIRIM TAVSİYESİ DEĞİLDİR (NFA):</strong> Gösterilen yüzdeler gerçek geçmiş fiyat verisine değil, girdiğin seviyelerden türetilen varsayımsal volatilite ve modelin SMC varsayımlarına dayalı 10.000 rastgele yürüyüş (Monte Carlo) sonucudur; gerçek başarı oranını göstermez, kazanç garantisi vermez.
-                    </span>
-                </div>
-            </section>
+    <!-- Yükleme -->
+    <section class="bg-tv-panel border border-tv-border rounded-xl p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-white font-semibold text-sm">1. Grafik ekran görüntüsü</h2>
+        <span class="text-[11px] mono text-tv-muted">Sürükle · Seç · Ctrl+V</span>
+      </div>
+      <div id="dropZone" class="border-2 border-dashed border-tv-border hover:border-tv-blue rounded-xl p-5 text-center cursor-pointer transition">
+        <input type="file" id="fileInput" accept="image/*" class="hidden">
+        <div id="placeholder" class="py-4">
+          <p class="text-sm text-white font-medium">Grafiği buraya bırak veya dokun</p>
+          <p class="text-xs text-tv-muted mt-1">Sağdaki fiyat ekseni ve parite adı görünsün</p>
         </div>
-    </main>
-
-    <script>
-        /**
-         * SMC / ICT 10.000x Monte Carlo Olasılık Simülatörü
-         * Tek Dosya Tam Çalışan Uygulama
-         */
-
-        // Gemini anahtarı: kullanıcının kendi anahtarı, yalnızca kendi tarayıcısında (localStorage) tutulur
-        const inputApiKey = document.getElementById('inputApiKey');
-        try { inputApiKey.value = localStorage.getItem('smc_gemini_key') || ''; } catch (e) {}
-        inputApiKey.addEventListener('change', () => {
-            try { localStorage.setItem('smc_gemini_key', inputApiKey.value.trim()); } catch (e) {}
-        });
-        function getApiKey() { return inputApiKey.value.trim(); }
-
-        function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        }
-
-        // Uygulama Durumu (State)
-        const state = {
-            imageBase64: null,
-            imageMimeType: null,
-            aiData: null,
-            simulationResult: null
-        };
-
-        // DOM Elemanları
-        const dropZone = document.getElementById('dropZone');
-        const fileInput = document.getElementById('fileInput');
-        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
-        const previewWrapper = document.getElementById('previewWrapper');
-        const chartPreview = document.getElementById('chartPreview');
-        const fileNameBadge = document.getElementById('fileNameBadge');
-        const changeImageBtn = document.getElementById('changeImageBtn');
-        const analyzeVisionBtn = document.getElementById('analyzeVisionBtn');
-        const analyzeBtnText = document.getElementById('analyzeBtnText');
-
-        const missingFieldsAlert = document.getElementById('missingFieldsAlert');
-        const missingQuestionsList = document.getElementById('missingQuestionsList');
-        const aiConfidenceBadge = document.getElementById('aiConfidenceBadge');
-        const aiNotesBox = document.getElementById('aiNotesBox');
-        const aiNotesText = document.getElementById('aiNotesText');
-
-        // Form Elemanları
-        const levelsForm = document.getElementById('levelsForm');
-        const inputAsset = document.getElementById('inputAsset');
-        const inputTimeframe = document.getElementById('inputTimeframe');
-        const inputCurrentPrice = document.getElementById('inputCurrentPrice');
-        const inputBias = document.getElementById('inputBias');
-        const inputVolatility = document.getElementById('inputVolatility');
-        const inputObHigh = document.getElementById('inputObHigh');
-        const inputObLow = document.getElementById('inputObLow');
-        const inputFvgHigh = document.getElementById('inputFvgHigh');
-        const inputFvgLow = document.getElementById('inputFvgLow');
-        const inputSwingHigh = document.getElementById('inputSwingHigh');
-        const inputSwingLow = document.getElementById('inputSwingLow');
-        const obConfText = document.getElementById('obConfText');
-        const fvgConfText = document.getElementById('fvgConfText');
-
-        // Canvas & Rapor Elemanları
-        const mcCanvas = document.getElementById('mcCanvas');
-        const canvasWrapper = document.getElementById('canvasWrapper');
-        const canvasEmptyState = document.getElementById('canvasEmptyState');
-
-        // Bildirim Gösterici (alert() yerine)
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            const colors = {
-                info: 'bg-tv-card border-tv-blue text-white',
-                success: 'bg-emerald-950 border-tv-green text-emerald-100',
-                warning: 'bg-amber-950 border-tv-amber text-amber-100',
-                error: 'bg-red-950 border-tv-red text-red-100'
-            };
-            toast.className = `pointer-events-auto border-l-4 ${colors[type]} p-3.5 rounded-lg shadow-2xl text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300`;
-            toast.innerHTML = `<span>${message}</span>`;
-            container.appendChild(toast);
-
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                setTimeout(() => toast.remove(), 300);
-            }, 4500);
-        }
-
-        // Dosya İşleme (Yükle / Sürükle / Ctrl+V)
-        function handleImageFile(file) {
-            if (!file || !file.type.startsWith('image/')) {
-                showToast('Lütfen geçerli bir grafik görseli (PNG, JPG, WEBP) yükleyin.', 'error');
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const fullDataUrl = e.target.result;
-                state.imageBase64 = fullDataUrl.split(',')[1];
-                state.imageMimeType = file.type;
-
-                chartPreview.src = fullDataUrl;
-                fileNameBadge.textContent = file.name || 'panodan_yapistirilan_grafik.png';
-                uploadPlaceholder.classList.add('hidden');
-                previewWrapper.classList.remove('hidden');
-                analyzeVisionBtn.disabled = false;
-
-                showToast('Grafik yüklendi. Şimdi "Grafiği Yapay Zeka ile Oku" butonuna basın.', 'success');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        // Sürükle-Bırak ve Tıklama Olayları
-        dropZone.addEventListener('click', (e) => {
-            if (e.target !== changeImageBtn) {
-                fileInput.click();
-            }
-        });
-        changeImageBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            fileInput.click();
-        });
-        fileInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleImageFile(e.target.files[0]);
-            }
-        });
-
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('border-tv-blue', 'bg-tv-blue/10');
-        });
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('border-tv-blue', 'bg-tv-blue/10');
-        });
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('border-tv-blue', 'bg-tv-blue/10');
-            if (e.dataTransfer.files.length > 0) {
-                handleImageFile(e.dataTransfer.files[0]);
-            }
-        });
-
-        // Ctrl+V Panodan Yapıştırma Desteği
-        window.addEventListener('paste', (e) => {
-            const items = e.clipboardData?.items;
-            if (!items) return;
-            for (let i = 0; i < items.length; i++) {
-                if (items[i].type.indexOf('image') !== -1) {
-                    const blob = items[i].getAsFile();
-                    handleImageFile(blob);
-                    break;
-                }
-            }
-        });
-
-        // Üstel Geri Çekilme (Exponential Backoff) ile Gemini API Çağrısı
-        async function fetchWithRetry(url, payload, maxRetries = 4) {
-            let delay = 1000;
-            for (let attempt = 0; attempt <= maxRetries; attempt++) {
-                try {
-                    const response = await fetch(url, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}`);
-                    }
-                    return await response.json();
-                } catch (err) {
-                    if (attempt === maxRetries) throw err;
-                    await new Promise(res => setTimeout(res, delay));
-                    delay *= 2;
-                }
-            }
-        }
-
-        // AŞAMA 1: Gemini Vision ile Grafik Okuma
-        analyzeVisionBtn.addEventListener('click', async () => {
-            if (!state.imageBase64) {
-                showToast('Önce bir grafik ekran görüntüsü yüklemelisiniz.', 'warning');
-                return;
-            }
-
-            if (!getApiKey()) {
-                showToast('AI okuma için Gemini API anahtarı gir ya da seviyeleri elle doldur.', 'warning');
-                inputApiKey.focus();
-                return;
-            }
-
-            analyzeVisionBtn.disabled = true;
-            analyzeBtnText.textContent = 'Grafik Pikselleri ve SMC Yapıları Okunuyor...';
-
-            const systemPrompt = `Sen kurumsal düzeyde bir Smart Money Concepts (SMC) ve ICT (Inner Circle Trader) grafik okuma motorusun.
-Görevin: Kullanıcının yüklediği herhangi bir finansal grafik ekran görüntüsünden (XAUUSD, Nasdaq, BIST hisseleri, Kripto, Forex fark etmeksizin) kesin sayısal değerleri ve piyasa yapısını çıkarmaktır.
-
-KURALLAR:
-1. ASLA UYDURMA: Sağdaki fiyat ekseni görünmüyorsa, parite adı kesilmişse veya zaman dilimi belirsizse ilgili alana kesinlikle null yaz ve "missingFields" dizisine kullanıcıya sorulacak net Türkçe soruyu ekle.
-2. Order Block (OB): Son karşıt mum bloğunun tam fitil-gövde aralığını (high ve low) sağ eksendeki fiyat ölçeğine göre oku. Emin değilsen confidence değerini düşük (ör. 45) ver.
-3. FVG (Fair Value Gap): 3 mumluk dengesizlik boşluğunun üst (high) ve alt (low) sınırını oku. Yoksa veya belirsizse null ver.
-4. Swing High / Swing Low: Likidite havuzu oluşturabilecek en belirgin yakın tepe ve dip seviyelerini oku.
-5. Yanıtı SADECE belirtilen JSON şemasında döndür.`;
-
-            const userPrompt = "Bu grafik ekran görüntüsünü analiz et. Pariteyi, zaman dilimini, güncel fiyatı, piyasa yönünü (bias), en güncel geçerli Order Block (OB), Fair Value Gap (FVG) ve likidite Swing High/Low seviyelerini çıkar. Ekranda görünmeyen veya emin olamadığın her bilgiyi missingFields listesinde Türkçe soru olarak belirt.";
-
-            const payload = {
-                contents: [{
-                    role: "user",
-                    parts: [
-                        { text: userPrompt },
-                        {
-                            inlineData: {
-                                mimeType: state.imageMimeType || "image/png",
-                                data: state.imageBase64
-                            }
-                        }
-                    ]
-                }],
-                systemInstruction: {
-                    parts: [{ text: systemPrompt }]
-                },
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            asset: { type: "STRING", nullable: true },
-                            timeframe: { type: "STRING", nullable: true },
-                            currentPrice: { type: "NUMBER", nullable: true },
-                            bias: { type: "STRING", enum: ["BULLISH", "BEARISH", "RANGING"] },
-                            orderBlock: {
-                                type: "OBJECT",
-                                properties: {
-                                    type: { type: "STRING", enum: ["BULLISH", "BEARISH"] },
-                                    high: { type: "NUMBER", nullable: true },
-                                    low: { type: "NUMBER", nullable: true },
-                                    confidence: { type: "NUMBER" }
-                                },
-                                required: ["type", "confidence"]
-                            },
-                            fvg: {
-                                type: "OBJECT",
-                                properties: {
-                                    type: { type: "STRING", enum: ["BULLISH", "BEARISH"] },
-                                    high: { type: "NUMBER", nullable: true },
-                                    low: { type: "NUMBER", nullable: true },
-                                    confidence: { type: "NUMBER" }
-                                },
-                                required: ["type", "confidence"]
-                            },
-                            swingHigh: { type: "NUMBER", nullable: true },
-                            swingLow: { type: "NUMBER", nullable: true },
-                            missingFields: {
-                                type: "ARRAY",
-                                items: { type: "STRING" }
-                            },
-                            analysisNotes: { type: "STRING" }
-                        },
-                        required: ["bias", "orderBlock", "fvg", "missingFields", "analysisNotes"]
-                    }
-                }
-            };
-
-            try {
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(getApiKey())}`;
-                const result = await fetchWithRetry(apiUrl, payload);
-                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-                if (!rawText) {
-                    throw new Error("Yapay zeka boş yanıt döndürdü.");
-                }
-
-                const parsed = JSON.parse(rawText);
-                state.aiData = parsed;
-                populateSanityCheckForm(parsed);
-
-                showToast('Grafik okundu! Lütfen seviyeleri doğrulayıp simülasyonu başlatın.', 'success');
-            } catch (error) {
-                showToast('Görsel analiz sırasında bağlantı hatası oluştu. Seviyeleri elle girerek simülasyonu başlatabilirsiniz.', 'error');
-                missingFieldsAlert.classList.remove('hidden');
-                missingQuestionsList.innerHTML = `<li>Otomatik okuma tamamlanamadı. Lütfen Parite, Zaman Dilimi, Güncel Fiyat ve OB seviyelerini aşağıdaki forma girin.</li>`;
-            } finally {
-                analyzeVisionBtn.disabled = false;
-                analyzeBtnText.textContent = 'Grafiği Yeniden Oku';
-            }
-        });
-
-        // Okunan Verileri Doğrulama Formuna Yerleştirme
-        function populateSanityCheckForm(data) {
-            inputAsset.value = data.asset || '';
-            
-            // Zaman dilimi eşleştirme
-            if (data.timeframe) {
-                const tfNormalized = data.timeframe.trim();
-                const options = Array.from(inputTimeframe.options).map(o => o.value);
-                if (options.includes(tfNormalized)) {
-                    inputTimeframe.value = tfNormalized;
-                } else {
-                    inputTimeframe.value = '';
-                }
-            } else {
-                inputTimeframe.value = '';
-            }
-
-            inputCurrentPrice.value = data.currentPrice ?? '';
-            inputBias.value = data.bias || 'BULLISH';
-
-            inputObHigh.value = data.orderBlock?.high ?? '';
-            inputObLow.value = data.orderBlock?.low ?? '';
-            obConfText.textContent = `Güven: %${Math.round(data.orderBlock?.confidence || 0)}`;
-
-            inputFvgHigh.value = data.fvg?.high ?? '';
-            inputFvgLow.value = data.fvg?.low ?? '';
-            fvgConfText.textContent = `Güven: %${Math.round(data.fvg?.confidence || 0)}`;
-
-            inputSwingHigh.value = data.swingHigh ?? '';
-            inputSwingLow.value = data.swingLow ?? '';
-
-            // AI Yapı Notları
-            if (data.analysisNotes) {
-                aiNotesBox.classList.remove('hidden');
-                aiNotesText.textContent = data.analysisNotes;
-            }
-
-            aiConfidenceBadge.classList.remove('hidden');
-
-            // Eksik / Belirsiz alan kontrolü
-            const missing = [...(data.missingFields || [])];
-            if (!data.asset) missing.push("Grafikteki parite veya hisse kodu nedir? (Örn: XAUUSD, NDX, THYAO)");
-            if (!data.timeframe) missing.push("Grafik hangi zaman diliminde? (15m, 1H, 4H vb.)");
-            if (!data.currentPrice) missing.push("Mevcut güncel fiyat nedir?");
-            if (!data.orderBlock?.high || !data.orderBlock?.low) {
-                missing.push("Order Block (OB) üst ve alt fiyat sınırları net okunamadı, lütfen kontrol edin.");
-            }
-
-            // Tekrar eden soruları temizle
-            const uniqueMissing = [...new Set(missing)];
-
-            if (uniqueMissing.length > 0) {
-                missingFieldsAlert.classList.remove('hidden');
-                missingQuestionsList.innerHTML = uniqueMissing
-                    .map(q => `<li>${escapeHtml(q)}</li>`)
-                    .join('');
-            } else {
-                missingFieldsAlert.classList.add('hidden');
-            }
-        }
-
-        // Örnek Senaryo Yükleyici (Hızlı Test İçin)
-        document.getElementById('loadDemoBtn').addEventListener('click', () => {
-            const demoData = {
-                asset: "XAUUSD",
-                timeframe: "15m",
-                currentPrice: 2648.50,
-                bias: "BULLISH",
-                orderBlock: { type: "BULLISH", high: 2642.00, low: 2638.50, confidence: 88 },
-                fvg: { type: "BULLISH", high: 2645.20, low: 2642.00, confidence: 82 },
-                swingHigh: 2656.80,
-                swingLow: 2636.00,
-                missingFields: [],
-                analysisNotes: "15 dakikalık grafikte önceki Swing High likiditesi alındıktan sonra yukarı yönlü Market Structure Shift (MSS / BOS) oluştu. 2638.50 - 2642.00 aralığında kurumsal Bullish Order Block ve hemen üzerinde 2642.00 - 2645.20 FVG dengesizliği mevcut."
-            };
-            state.aiData = demoData;
-            populateSanityCheckForm(demoData);
-            showToast('Örnek XAUUSD 15m SMC senaryosu yüklendi. Şimdi "Seviyeleri Onayla" butonuna basabilirsiniz.', 'info');
-        });
-
-        // Sıfırla Butonu
-        document.getElementById('resetAllBtn').addEventListener('click', () => {
-            state.imageBase64 = null;
-            state.aiData = null;
-            state.simulationResult = null;
-            levelsForm.reset();
-            uploadPlaceholder.classList.remove('hidden');
-            previewWrapper.classList.add('hidden');
-            analyzeVisionBtn.disabled = true;
-            analyzeBtnText.textContent = 'Grafiği Yapay Zeka ile Oku';
-            missingFieldsAlert.classList.add('hidden');
-            aiConfidenceBadge.classList.add('hidden');
-            aiNotesBox.classList.add('hidden');
-            canvasEmptyState.classList.remove('hidden');
-            showToast('Tüm veriler sıfırlandı.', 'info');
-        });
-
-        // AŞAMA 2: 10.000x MONTE CARLO SİMÜLASYON MOTORU
-        levelsForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-
-            const asset = inputAsset.value.trim().toUpperCase();
-            const timeframe = inputTimeframe.value;
-            const currentPrice = parseFloat(inputCurrentPrice.value);
-            const bias = inputBias.value;
-            const volRegime = inputVolatility.value;
-            const obHigh = parseFloat(inputObHigh.value);
-            const obLow = parseFloat(inputObLow.value);
-            const fvgHigh = parseFloat(inputFvgHigh.value);
-            const fvgLow = parseFloat(inputFvgLow.value);
-            const swingHigh = parseFloat(inputSwingHigh.value);
-            const swingLow = parseFloat(inputSwingLow.value);
-
-            // Zorunlu alan doğrulaması
-            if (!asset || !timeframe || isNaN(currentPrice) || isNaN(obHigh) || isNaN(obLow) || isNaN(swingHigh) || isNaN(swingLow)) {
-                showToast('Lütfen işaretli (*) tüm zorunlu fiyat ve yapı alanlarını eksiksiz doldurun.', 'error');
-                return;
-            }
-
-            if (obHigh <= obLow) {
-                showToast('Order Block Üst Sınırı (High), Alt Sınırından (Low) büyük olmalıdır.', 'error');
-                return;
-            }
-
-            if (swingHigh <= swingLow) {
-                showToast('Likidite Swing High değeri, Swing Low değerinden büyük olmalıdır.', 'error');
-                return;
-            }
-
-            // Eksik uyarı kutusunu kapat (kullanıcı onayladı)
-            missingFieldsAlert.classList.add('hidden');
-
-            // Simülasyonu çalıştır
-            const simResult = runMonteCarloSimulation({
-                asset, timeframe, currentPrice, bias, volRegime,
-                obHigh, obLow, fvgHigh, fvgLow, swingHigh, swingLow
-            });
-
-            state.simulationResult = simResult;
-            renderSimulationCanvas(simResult);
-            renderProbabilityReport(simResult);
-
-            showToast(`10.000 senaryo ${simResult.execTimeMs} ms içinde tamamlandı!`, 'success');
-        });
-
-        /**
-         * Gerçek 10.000 İterasyonlu Geometrik Brownian Hareketi + SMC Likidite Çekim Modeli
-         */
-        function runMonteCarloSimulation(params) {
-            const t0 = performance.now();
-            const ITERATIONS = 10000;
-            const STEPS = 60; // İleriye dönük 60 mum adımı
-
-            const { currentPrice, bias, volRegime, obHigh, obLow, fvgHigh, fvgLow, swingHigh, swingLow } = params;
-
-            // Yön belirleme (LONG veya SHORT)
-            let direction = 'LONG';
-            if (bias === 'BEARISH') {
-                direction = 'SHORT';
-            } else if (bias === 'RANGING') {
-                // Fiyat OB'nin altındaysa yukarı tepki (SHORT), üstündeyse aşağı tepki (LONG)
-                const obMid = (obHigh + obLow) / 2;
-                direction = currentPrice >= obMid ? 'LONG' : 'SHORT';
-            }
-
-            // Limit Giriş, SL, TP1, TP2 Hesaplama (ICT Kurallarına Göre)
-            const obHeight = obHigh - obLow;
-            let entry, sl, tp1, tp2;
-
-            if (direction === 'LONG') {
-                // FVG varsa FVG alt sınırı ile OB üst sınırı kesişiminde optimum giriş
-                const hasFvg = !isNaN(fvgLow) && !isNaN(fvgHigh) && fvgLow >= obLow;
-                entry = hasFvg ? Number(((obHigh + fvgLow) / 2).toFixed(4)) : Number((obLow + obHeight * 0.65).toFixed(4));
-                // Stop Loss: OB Low'un hemen altı (%15 OB tamponu)
-                sl = Number((obLow - obHeight * 0.25).toFixed(4));
-                // TP1: Swing High likidite hedefi, TP2: 1.35x likidite uzantısı
-                tp1 = Number(swingHigh.toFixed(4));
-                const risk = Math.abs(entry - sl);
-                tp2 = Number(Math.max(swingHigh + (swingHigh - swingLow) * 0.25, entry + risk * 2.5).toFixed(4));
-            } else {
-                const hasFvg = !isNaN(fvgHigh) && !isNaN(fvgLow) && fvgHigh <= obHigh;
-                entry = hasFvg ? Number(((obLow + fvgHigh) / 2).toFixed(4)) : Number((obHigh - obHeight * 0.65).toFixed(4));
-                sl = Number((obHigh + obHeight * 0.25).toFixed(4));
-                tp1 = Number(swingLow.toFixed(4));
-                const risk = Math.abs(sl - entry);
-                tp2 = Number(Math.min(swingLow - (swingHigh - swingLow) * 0.25, entry - risk * 2.5).toFixed(4));
-            }
-
-            const riskDist = Math.abs(entry - sl);
-            const rewardDist = Math.abs(tp1 - entry);
-            const rrRatio = riskDist > 0 ? (rewardDist / riskDist).toFixed(2) : '0.00';
-
-            // Adım başı volatilite kalibrasyonu
-            const rangeSpan = swingHigh - swingLow;
-            const volMultiplier = volRegime === 'high' ? 1.45 : (volRegime === 'low' ? 0.72 : 1.0);
-            const stepSigma = (rangeSpan * 0.085) * volMultiplier;
-
-            // Yapısal sürüklenme (drift): Bias yönünde hafif kurumsal eğilim
-            const driftBias = direction === 'LONG' ? 0.035 * stepSigma : -0.035 * stepSigma;
-
-            let filledCount = 0;
-            let tp1Wins = 0;
-            let tp2Wins = 0;
-            let slLosses = 0;
-            let unfilledExpired = 0;
-            let expiredOpen = 0;
-
-            const samplePaths = []; // Canvas'ta çizilecek 85 temsili fiyat yolu
-
-            // Box-Muller Standart Normal Dağılım Üreteci
-            function randn() {
-                let u = 0, v = 0;
-                while (u === 0) u = Math.random();
-                while (v === 0) v = Math.random();
-                return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-            }
-
-            for (let i = 0; i < ITERATIONS; i++) {
-                let price = currentPrice;
-                let isFilled = false;
-                let outcome = 'PENDING'; // 'TP1', 'TP2', 'SL', 'UNFILLED'
-                let hitTp1 = false;
-
-                const recordPath = i < 85;
-                const pathCoords = recordPath ? [price] : null;
-
-                for (let step = 1; step <= STEPS; step++) {
-                    // OB bölgesine yaklaşınca likidite tepkisi (mean-reversion / kurumsal savunma)
-                    let localDrift = driftBias;
-                    if (!isFilled) {
-                        // Henüz emir alınmadıysa fiyatın dengesizliği (FVG/OB) doldurma eğilimi
-                        const distToEntry = entry - price;
-                        localDrift += distToEntry * 0.045;
-                    } else {
-                        // Emir alındıktan sonra OB bölgesinden kurumsal tepki ivmesi
-                        if (direction === 'LONG' && price >= obLow && price <= obHigh) {
-                            localDrift += stepSigma * 0.22;
-                        } else if (direction === 'SHORT' && price <= obHigh && price >= obLow) {
-                            localDrift -= stepSigma * 0.22;
-                        }
-                    }
-
-                    price = price + localDrift + stepSigma * randn();
-
-                    if (recordPath) pathCoords.push(price);
-
-                    // 1. Emir Tetiklenme Kontrolü
-                    if (!isFilled) {
-                        if (direction === 'LONG' && price <= entry) {
-                            isFilled = true;
-                            // Tek mumda hem girişi hem SL'yi delip geçme kontrolü
-                            if (price <= sl) {
-                                outcome = 'SL';
-                                break;
-                            }
-                        } else if (direction === 'SHORT' && price >= entry) {
-                            isFilled = true;
-                            if (price >= sl) {
-                                outcome = 'SL';
-                                break;
-                            }
-                        }
-                    }
-
-                    // 2. Emir Aktifse TP / SL Kontrolü
-                    if (isFilled) {
-                        if (direction === 'LONG') {
-                            if (price <= sl) {
-                                outcome = hitTp1 ? 'TP1' : 'SL';
-                                break;
-                            }
-                            if (price >= tp1) {
-                                hitTp1 = true;
-                                if (price >= tp2) {
-                                    outcome = 'TP2';
-                                    break;
-                                }
-                            }
-                        } else {
-                            if (price >= sl) {
-                                outcome = hitTp1 ? 'TP1' : 'SL';
-                                break;
-                            }
-                            if (price <= tp1) {
-                                hitTp1 = true;
-                                if (price <= tp2) {
-                                    outcome = 'TP2';
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!isFilled) {
-                    unfilledExpired++;
-                    outcome = 'UNFILLED';
-                } else {
-                    filledCount++;
-                    if (outcome === 'TP2') {
-                        tp1Wins++;
-                        tp2Wins++;
-                    } else if (outcome === 'TP1' || hitTp1) {
-                        tp1Wins++;
-                        outcome = 'TP1';
-                    } else if (outcome === 'SL') {
-                        slLosses++;
-                    } else {
-                        // Süre doldu: ne TP ne SL'ye değdi — başarı ya da stop sayılmaz, ayrı raporlanır
-                        expiredOpen++;
-                        outcome = 'EXPIRED';
-                    }
-                }
-
-                if (recordPath) {
-                    samplePaths.push({ points: pathCoords, outcome });
-                }
-            }
-
-            const execTimeMs = (performance.now() - t0).toFixed(1);
-
-            // Tetiklenen işlemler üzerinden net başarı vs stop ihtimali
-            const effectiveTrades = Math.max(filledCount, 1);
-            const tp1Prob = ((tp1Wins / effectiveTrades) * 100).toFixed(1);
-            const tp2Prob = ((tp2Wins / effectiveTrades) * 100).toFixed(1);
-            const slProb = ((slLosses / effectiveTrades) * 100).toFixed(1);
-            const expiredProb = ((expiredOpen / effectiveTrades) * 100).toFixed(1);
-            const fillRate = ((filledCount / ITERATIONS) * 100).toFixed(1);
-            const unfilledRate = ((unfilledExpired / ITERATIONS) * 100).toFixed(1);
-
-            return {
-                params,
-                direction,
-                entry,
-                sl,
-                tp1,
-                tp2,
-                rrRatio,
-                iterations: ITERATIONS,
-                steps: STEPS,
-                execTimeMs,
-                tp1Prob,
-                tp2Prob,
-                slProb,
-                expiredProb,
-                fillRate,
-                unfilledRate,
-                samplePaths
-            };
-        }
-
-        // Canvas Üzerine Monte Carlo Olasılık Konisi Çizimi
-        function renderSimulationCanvas(sim) {
-            canvasEmptyState.classList.add('hidden');
-
-            const dpr = window.devicePixelRatio || 1;
-            const rect = canvasWrapper.getBoundingClientRect();
-            mcCanvas.width = rect.width * dpr;
-            mcCanvas.height = rect.height * dpr;
-
-            const ctx = mcCanvas.getContext('2d');
-            ctx.scale(dpr, dpr);
-
-            const W = rect.width;
-            const H = rect.height;
-            const padLeft = 16;
-            const padRight = 76;
-            const padTop = 20;
-            const padBottom = 20;
-            const plotW = W - padLeft - padRight;
-            const plotH = H - padTop - padBottom;
-
-            // Arka plan
-            ctx.fillStyle = '#050709';
-            ctx.fillRect(0, 0, W, H);
-
-            // Min / Max fiyat ölçeği hesaplama
-            const allPrices = [
-                sim.params.currentPrice,
-                sim.entry,
-                sim.sl,
-                sim.tp1,
-                sim.tp2,
-                sim.params.obHigh,
-                sim.params.obLow
-            ];
-            sim.samplePaths.forEach(p => {
-                p.points.forEach(val => allPrices.push(val));
-            });
-
-            const minPrice = Math.min(...allPrices);
-            const maxPrice = Math.max(...allPrices);
-            const margin = (maxPrice - minPrice) * 0.08 || 1;
-            const yMin = minPrice - margin;
-            const yMax = maxPrice + margin;
-
-            const priceToY = (p) => padTop + plotH - ((p - yMin) / (yMax - yMin)) * plotH;
-            const stepToX = (s) => padLeft + (s / sim.steps) * plotW;
-
-            // Yatay Izgara Çizgileri
-            ctx.strokeStyle = '#141821';
-            ctx.lineWidth = 1;
-            for (let g = 0; g <= 5; g++) {
-                const y = padTop + (plotH / 5) * g;
-                ctx.beginPath();
-                ctx.moveTo(padLeft, y);
-                ctx.lineTo(W - padRight, y);
-                ctx.stroke();
-            }
-
-            // Order Block (OB) Bölgesi Gölgelendirme
-            const yObHigh = priceToY(sim.params.obHigh);
-            const yObLow = priceToY(sim.params.obLow);
-            ctx.fillStyle = 'rgba(41, 98, 255, 0.14)';
-            ctx.fillRect(padLeft, yObHigh, plotW, Math.max(yObLow - yObHigh, 3));
-
-            // FVG Bölgesi Gölgelendirme (varsa)
-            if (!isNaN(sim.params.fvgHigh) && !isNaN(sim.params.fvgLow)) {
-                const yFvgHigh = priceToY(sim.params.fvgHigh);
-                const yFvgLow = priceToY(sim.params.fvgLow);
-                ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
-                ctx.fillRect(padLeft, yFvgHigh, plotW, Math.max(yFvgLow - yFvgHigh, 2));
-            }
-
-            // Simüle Edilen Fiyat Yolları (Olasılık Konisi)
-            sim.samplePaths.forEach(pathObj => {
-                ctx.beginPath();
-                if (pathObj.outcome === 'TP1' || pathObj.outcome === 'TP2') {
-                    ctx.strokeStyle = 'rgba(8, 153, 129, 0.28)';
-                    ctx.lineWidth = 1.2;
-                } else if (pathObj.outcome === 'SL') {
-                    ctx.strokeStyle = 'rgba(242, 54, 69, 0.25)';
-                    ctx.lineWidth = 1.1;
-                } else {
-                    ctx.strokeStyle = 'rgba(120, 123, 134, 0.16)';
-                    ctx.lineWidth = 0.9;
-                }
-
-                pathObj.points.forEach((pt, idx) => {
-                    const x = stepToX(idx);
-                    const y = priceToY(pt);
-                    if (idx === 0) ctx.moveTo(x, y);
-                    else ctx.lineTo(x, y);
-                });
-                ctx.stroke();
-            });
-
-            // Kritik Yatay Seviye Çizgileri ve Sağ Eksen Etiketleri
-            function drawLevelLine(price, color, label, dashed = false) {
-                const y = priceToY(price);
-                ctx.save();
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 1.5;
-                if (dashed) ctx.setLineDash([5, 4]);
-                ctx.beginPath();
-                ctx.moveTo(padLeft, y);
-                ctx.lineTo(W - padRight, y);
-                ctx.stroke();
-                ctx.restore();
-
-                // Sağ Fiyat Kutusu
-                ctx.fillStyle = color;
-                ctx.fillRect(W - padRight + 4, y - 9, padRight - 6, 18);
-                ctx.fillStyle = '#ffffff';
-                ctx.font = 'bold 9px "JetBrains Mono", monospace';
-                ctx.textAlign = 'left';
-                ctx.fillText(formatPrice(price), W - padRight + 7, y + 3);
-
-                // Sol Küçük Etiket
-                ctx.fillStyle = color;
-                ctx.font = 'bold 9px "Inter", sans-serif';
-                ctx.fillText(label, padLeft + 4, y - 4);
-            }
-
-            drawLevelLine(sim.tp2, '#10b981', 'TP2', true);
-            drawLevelLine(sim.tp1, '#089981', 'TP1 (Hedef)', false);
-            drawLevelLine(sim.entry, '#2962ff', 'LIMIT GİRİŞ', false);
-            drawLevelLine(sim.sl, '#f23645', 'STOP-LOSS', false);
-            drawLevelLine(sim.params.currentPrice, '#9ca3af', 'GÜNCEL', true);
-        }
-
-        // Dinamik Fiyat Formatlayıcı (BIST, Forex, Altın uyumlu)
-        function formatPrice(num) {
-            if (isNaN(num)) return '-';
-            if (num >= 1000) return num.toFixed(2);
-            if (num >= 10) return num.toFixed(2);
-            return num.toFixed(4);
-        }
-
-        // AŞAMA 3: Olasılık Raporu ve İşlem Planı Güncelleme
-        function renderProbabilityReport(sim) {
-            document.getElementById('statIterations').textContent = `${sim.iterations.toLocaleString('tr-TR')} Senaryo`;
-            document.getElementById('statFillRate').textContent = `%${sim.fillRate}`;
-            document.getElementById('statExecTime').textContent = `${sim.execTimeMs} ms`;
-
-            document.getElementById('reportSubtitle').textContent = `${sim.params.asset} (${sim.params.timeframe}) • ${sim.iterations.toLocaleString('tr-TR')} Monte Carlo Senaryosu`;
-
-            const badge = document.getElementById('directionBadge');
-            if (sim.direction === 'LONG') {
-                badge.textContent = 'YÖN: LONG (BUY LIMIT)';
-                badge.className = 'px-3 py-1 rounded-lg font-mono font-bold text-xs bg-emerald-950/60 border border-tv-green text-tv-green';
-            } else {
-                badge.textContent = 'YÖN: SHORT (SELL LIMIT)';
-                badge.className = 'px-3 py-1 rounded-lg font-mono font-bold text-xs bg-red-950/60 border border-tv-red text-tv-red';
-            }
-
-            // Olasılık Barları
-            document.getElementById('tp1ProbValue').textContent = `%${sim.tp1Prob}`;
-            document.getElementById('tp2ProbSub').textContent = `TP2: %${sim.tp2Prob}`;
-            document.getElementById('tp1ProbBar').style.width = `${Math.min(100, parseFloat(sim.tp1Prob))}%`;
-
-            document.getElementById('slProbValue').textContent = `%${sim.slProb}`;
-            document.getElementById('unfilledSub').textContent = `Süre doldu: %${sim.expiredProb} • Emir almadan kaçma: %${sim.unfilledRate}`;
-            document.getElementById('slProbBar').style.width = `${Math.min(100, parseFloat(sim.slProb))}%`;
-
-            // Seviye Kartları
-            document.getElementById('planEntry').textContent = formatPrice(sim.entry);
-            document.getElementById('planSl').textContent = formatPrice(sim.sl);
-            document.getElementById('planTp1').textContent = formatPrice(sim.tp1);
-            document.getElementById('planTp2').textContent = formatPrice(sim.tp2);
-            document.getElementById('planRR').textContent = `1 : ${sim.rrRatio}`;
-
-            // Kural Bazlı Kontrol Listesi Güncelleme
-            const hasFvg = !isNaN(sim.params.fvgHigh) && !isNaN(sim.params.fvgLow);
-            const hasOb = !isNaN(sim.params.obHigh) && !isNaN(sim.params.obLow);
-            const goodRR = parseFloat(sim.rrRatio) >= 1.5;
-
-            const rulesHtml = `
-                <div class="flex items-center gap-2 text-emerald-300">
-                    <span class="w-4 h-4 rounded bg-tv-green/20 border border-tv-green flex items-center justify-center text-[10px]">✓</span>
-                    <span>Piyasa Yapısı (${sim.params.bias}) Doğrulandı</span>
-                </div>
-                <div class="flex items-center gap-2 ${hasOb ? 'text-emerald-300' : 'text-tv-muted'}">
-                    <span class="w-4 h-4 rounded ${hasOb ? 'bg-tv-green/20 border-tv-green' : 'bg-tv-panel border-tv-border'} border flex items-center justify-center text-[10px]">${hasOb ? '✓' : '-'}</span>
-                    <span>OB Bölgesi (${formatPrice(sim.params.obLow)} - ${formatPrice(sim.params.obHigh)}) Aktif</span>
-                </div>
-                <div class="flex items-center gap-2 ${hasFvg ? 'text-emerald-300' : 'text-amber-300'}">
-                    <span class="w-4 h-4 rounded ${hasFvg ? 'bg-tv-green/20 border-tv-green' : 'bg-tv-amber/20 border-tv-amber'} border flex items-center justify-center text-[10px]">${hasFvg ? '✓' : '!'}</span>
-                    <span>${hasFvg ? 'FVG Dengesizlik Kesişimi Mevcut' : 'FVG Girilmedi (Sadece OB Baz Alındı)'}</span>
-                </div>
-                <div class="flex items-center gap-2 ${goodRR ? 'text-emerald-300' : 'text-amber-300'}">
-                    <span class="w-4 h-4 rounded ${goodRR ? 'bg-tv-green/20 border-tv-green' : 'bg-tv-amber/20 border-tv-amber'} border flex items-center justify-center text-[10px]">${goodRR ? '✓' : '!'}</span>
-                    <span>Risk/Ödül Oranı: 1:${sim.rrRatio} ${goodRR ? '(Uygun)' : '(Düşük R:R)'}</span>
-                </div>
-            `;
-            document.getElementById('rulesChecklist').innerHTML = rulesHtml;
-
-            // Net Türkçe Olasılık Özeti
-            const actionText = sim.direction === 'LONG' ? 'Limit Alım (Buy Limit)' : 'Limit Satım (Sell Limit)';
-            document.getElementById('plainTurkishSummary').innerHTML = `
-                <strong class="text-white">Simülasyon Özeti:</strong> <strong>${sim.params.asset}</strong> (${sim.params.timeframe}) grafiğinde <strong>${formatPrice(sim.entry)}</strong> seviyesinden <strong>${actionText}</strong> girilip, Stop-Loss <strong>${formatPrice(sim.sl)}</strong> ve Take-Profit 1 <strong>${formatPrice(sim.tp1)}</strong> olarak ayarlandığında; 10.000 senaryonun <strong>%${sim.fillRate}</strong>'inde emir tetiklendi. Tetiklenen işlemlerde TP1'e ulaşma ihtimali <strong class="text-tv-green">%${sim.tp1Prob}</strong>, Stop-Loss olma ihtimali <strong class="text-tv-red">%${sim.slProb}</strong>, 60 mum içinde ikisine de değmeden süre dolma ihtimali ise <strong>%${sim.expiredProb}</strong> olarak hesaplandı. <span class="text-tv-muted">Model varsayımı: volatilite swing aralığından türetilir; fiyatı girişe çeken ve OB'den tepki veren yapay eğilimler içerir. Gerçek geçmiş veriye dayanmaz.</span>
-            `;
-        }
-
-        // Pencere Boyutu Değiştiğinde Canvas'ı Yeniden Çiz
-        window.addEventListener('resize', () => {
-            if (state.simulationResult) {
-                renderSimulationCanvas(state.simulationResult);
-            }
-        });
-    </script>
+        <img id="preview" class="hidden w-full max-h-72 object-contain rounded-lg bg-black" alt="Grafik">
+      </div>
+      <div class="grid grid-cols-2 gap-3 mt-3">
+        <div><label>Parite (opsiyonel, AI okuyamazsa)</label><input type="text" id="hintAsset" placeholder="XAUUSD"></div>
+        <div><label>Güncel fiyat (opsiyonel)</label><input type="number" id="hintPrice" step="any" placeholder="0.00"></div>
+      </div>
+      <button id="analyzeBtn" disabled class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-tv-blue hover:bg-blue-600 disabled:bg-tv-card disabled:text-tv-muted text-white transition">AI'ya Sor: Ne Yapayım?</button>
+      <button id="demoBtn" class="mt-2 w-full py-2 rounded-lg text-xs bg-tv-card hover:bg-tv-hover border border-tv-border text-tv-muted">Örnek yanıtı göster (gerçek analiz değil, sadece deneme)</button>
+    </section>
+
+    <!-- Karar -->
+    <section id="decisionBox" class="hidden bg-tv-panel border border-tv-border rounded-xl p-4"></section>
+  </div>
+
+  <!-- SAĞ: Haftalık defter -->
+  <div class="lg:col-span-5 flex flex-col gap-5">
+    <section class="bg-tv-panel border border-tv-border rounded-xl p-4">
+      <h2 class="text-white font-semibold text-sm">Bu hafta (paper)</h2>
+      <div id="weekPnl" class="mono text-4xl font-extrabold mt-2">0</div>
+      <div id="weekStats" class="text-xs text-tv-muted mt-1"></div>
+      <div class="mt-4">
+        <div class="text-[11px] text-tv-muted mb-2">Son 8 hafta</div>
+        <div id="weekHistory" class="flex items-end gap-1.5 h-16"></div>
+      </div>
+    </section>
+
+    <section class="bg-tv-panel border border-tv-border rounded-xl p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-white font-semibold text-sm">İşlem defteri</h2>
+        <button id="clearJournal" class="text-[11px] text-tv-muted hover:text-tv-red">Defteri sil</button>
+      </div>
+      <p class="text-[11px] text-tv-muted mb-3">Emir dolunca ve kapanınca sonucu buradan işaretle; haftalık sonuç kendiliğinden hesaplanır.</p>
+      <div id="journal" class="flex flex-col gap-2 text-xs"></div>
+    </section>
+  </div>
+</main>
+
+<div id="toasts" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+<script>
+// ---------- Sabit kurallar ----------
+const RULES = {
+  riskPct: 0.005,        // işlem başı risk: bakiyenin %0,5'i
+  maxTradesPerDay: 2,
+  minRR: 2,              // hedef, riskin en az 2 katı
+  minConfidence: 60,
+  weekLockPct: 0.015,    // hafta +%1,5 → kilitle
+  weekStopPct: -0.02,    // hafta −%2 → dur
+  protectFactor: 0.5     // hafta artıdayken riski yarıya indir
+};
+const MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+
+// ---------- Depolama ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const settings = Object.assign({ key: '', balance: 10000, currency: '$' }, store.get('smc_settings', {}));
+let journal = store.get('smc_journal', []);
+let image = null;
+
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtPrice(n) { if (!isFinite(n)) return '-'; const a = Math.abs(n); return a >= 10 ? n.toFixed(2) : n.toFixed(a >= 1 ? 4 : 5); }
+function fmtMoney(n) { const s = Math.abs(n).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return (n > 0 ? '+' : n < 0 ? '−' : '') + s + ' ' + settings.currency; }
+function toast(msg, type) {
+  const c = { info:'border-tv-blue', ok:'border-tv-green', warn:'border-tv-amber', err:'border-tv-red' }[type || 'info'];
+  const t = document.createElement('div');
+  t.className = `pointer-events-auto bg-tv-card border-l-4 ${c} text-white p-3 rounded-lg text-xs shadow-2xl transition-opacity duration-300`;
+  t.textContent = msg; $('toasts').appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 4500);
+}
+
+// ---------- Ayarlar ----------
+$('setKey').value = settings.key; $('setBalance').value = settings.balance; $('setCurrency').value = settings.currency;
+if (!settings.key) $('settingsBox').classList.remove('hidden');
+$('settingsToggle').onclick = () => $('settingsBox').classList.toggle('hidden');
+['setKey', 'setBalance', 'setCurrency'].forEach(id => $(id).addEventListener('change', () => {
+  settings.key = $('setKey').value.trim();
+  settings.balance = parseFloat($('setBalance').value) || 0;
+  settings.currency = $('setCurrency').value;
+  store.set('smc_settings', settings); renderAll();
+}));
+
+// ---------- Hafta hesapları ----------
+function weekStart(d) { const x = new Date(d); x.setHours(0,0,0,0); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x.getTime(); }
+function tradePnl(t) {
+  if (t.status === 'TP') return t.riskAmt * t.rr;
+  if (t.status === 'SL') return -t.riskAmt;
+  if (t.status === 'MANUAL') return t.manualPnl || 0;
+  return 0;
+}
+function weekData(ts) {
+  const ws = weekStart(ts);
+  const list = journal.filter(t => weekStart(t.created) === ws);
+  const closed = list.filter(t => ['TP','SL','MANUAL'].includes(t.status));
+  return { list, pnl: closed.reduce((a, t) => a + tradePnl(t), 0), wins: closed.filter(t => tradePnl(t) > 0).length, losses: closed.filter(t => tradePnl(t) < 0).length };
+}
+function guardState() {
+  const w = weekData(Date.now());
+  const bal = settings.balance || 0;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayCount = journal.filter(t => t.created >= today.getTime() && t.status !== 'CANCEL').length;
+  const openCount = journal.filter(t => t.status === 'PENDING' || t.status === 'OPEN').length;
+  if (bal > 0 && w.pnl >= bal * RULES.weekLockPct) return { block: true, kind: 'lock', msg: `Hafta yeşil (${fmtMoney(w.pnl)}). Kâr kilitlendi: bu hafta yeni işlem yok. Pazartesi tekrar.` };
+  if (bal > 0 && w.pnl <= bal * RULES.weekStopPct) return { block: true, kind: 'stop', msg: `Hafta zararı sınıra geldi (${fmtMoney(w.pnl)}). Bu hafta dur; zararı büyütme.` };
+  if (todayCount >= RULES.maxTradesPerDay) return { block: true, kind: 'day', msg: `Bugün ${RULES.maxTradesPerDay} işlem hakkı doldu. Yarın devam.` };
+  if (openCount >= 1) return { block: false, kind: 'open', msg: 'Açık ya da bekleyen bir işlemin var. Yenisini açmadan önce onu sonuçlandır.', soft: true };
+  return { block: false, protect: w.pnl > 0 };
+}
+
+// ---------- Görsel ----------
+function loadFile(f) {
+  if (!f || !f.type.startsWith('image/')) { toast('Geçerli bir görsel seç (PNG/JPG).', 'err'); return; }
+  const r = new FileReader();
+  r.onload = e => { const url = e.target.result; image = { data: url.split(',')[1], mime: f.type }; $('preview').src = url; $('preview').classList.remove('hidden'); $('placeholder').classList.add('hidden'); $('analyzeBtn').disabled = false; };
+  r.readAsDataURL(f);
+}
+$('dropZone').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+$('dropZone').ondragover = e => { e.preventDefault(); };
+$('dropZone').ondrop = e => { e.preventDefault(); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); };
+window.addEventListener('paste', e => { for (const it of (e.clipboardData?.items || [])) if (it.type.startsWith('image/')) { loadFile(it.getAsFile()); break; } });
+
+// ---------- AI ----------
+const SYSTEM_PROMPT = `Sen temkinli bir Smart Money Concepts (SMC) / ICT grafik analistisin. Kullanıcı trading bilmiyor ve paper trading yapıyor. Görevin ekran görüntüsüne bakıp TEK bir karar vermek.
+
+İLKELER:
+- Varsayılan cevabın NO_TRADE. Sadece net bir kurulum varsa limit emir öner: belirgin likidite alımı + yapı kırılımı (BOS/CHoCH) + fiyatın henüz dönmediği bir Order Block veya FVG.
+- Giriş her zaman LİMİT emirdir: fiyatın geri çekilip geleceği OB/FVG içinde.
+- Stop, OB'nin veya son swing'in biraz ötesinde olmalı.
+- Hedef, en yakın karşı likidite (swing high/low). Hedef riskin en az 2 katı değilse NO_TRADE de.
+- Sağdaki fiyat ekseni okunmuyorsa, parite belli değilse ya da emin değilsen NO_TRADE de ve nedenini yaz.
+- Fiyatları sağ eksenden dikkatle oku. ASLA uydurma.
+- Açıklamayı trading terimi bilmeyen birine, kısa ve sade Türkçeyle yaz.
+- Sadece istenen JSON şemasında yanıt ver.`;
+
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    asset: { type: 'STRING', nullable: true },
+    timeframe: { type: 'STRING', nullable: true },
+    currentPrice: { type: 'NUMBER', nullable: true },
+    action: { type: 'STRING', enum: ['NO_TRADE', 'BUY_LIMIT', 'SELL_LIMIT'] },
+    entry: { type: 'NUMBER', nullable: true },
+    stopLoss: { type: 'NUMBER', nullable: true },
+    takeProfit: { type: 'NUMBER', nullable: true },
+    confidence: { type: 'NUMBER' },
+    validFor: { type: 'STRING', description: 'Emir ne zamana kadar beklesin, sade Türkçe' },
+    reasonSimple: { type: 'STRING', description: '2-4 cümle, sade Türkçe' },
+    cancelIf: { type: 'STRING', description: 'Emri hangi durumda iptal etmeli, sade Türkçe' }
+  },
+  required: ['action', 'confidence', 'reasonSimple']
+};
+
+async function askGemini() {
+  const hint = [];
+  if ($('hintAsset').value.trim()) hint.push(`Parite: ${$('hintAsset').value.trim()}`);
+  if ($('hintPrice').value) hint.push(`Güncel fiyat: ${$('hintPrice').value}`);
+  const payload = {
+    contents: [{ role: 'user', parts: [
+      { text: 'Bu grafiğe bak ve kararını ver.' + (hint.length ? ' Kullanıcı notu: ' + hint.join(', ') : '') },
+      { inlineData: { mimeType: image.mime, data: image.data } }
+    ] }],
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 }
+  };
+  let lastErr;
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (!res.ok) { lastErr = new Error('HTTP ' + res.status); if (res.status === 404 || res.status === 400) continue; throw lastErr; }
+      const j = await res.json();
+      const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!txt) throw new Error('Boş yanıt');
+      return JSON.parse(txt);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+$('analyzeBtn').onclick = async () => {
+  if (!settings.key) { $('settingsBox').classList.remove('hidden'); $('setKey').focus(); toast('Önce Ayarlar\'a Gemini API anahtarını gir.', 'warn'); return; }
+  if (!image) return;
+  const btn = $('analyzeBtn'); btn.disabled = true; btn.textContent = 'AI grafiği inceliyor...';
+  try { showDecision(await askGemini()); }
+  catch (e) { toast('AI yanıt vermedi (' + e.message + '). Anahtarı ve bağlantıyı kontrol et.', 'err'); }
+  finally { btn.disabled = false; btn.textContent = 'AI\'ya Tekrar Sor'; }
+};
+
+$('demoBtn').onclick = () => showDecision({
+  asset: 'XAUUSD', timeframe: '15m', currentPrice: 2648.5, action: 'BUY_LIMIT',
+  entry: 2641.2, stopLoss: 2636.9, takeProfit: 2656.8, confidence: 72,
+  validFor: 'Sonraki 3-4 saat (yaklaşık 15 mum)',
+  reasonSimple: 'ÖRNEK YANIT. Fiyat aşağıdaki dipleri süpürüp sert yukarı kırdı. Geri çekilirse alıcıların bıraktığı bölgeye denk gelir. Hedef, yukarıdaki tepelerin hemen üstü.',
+  cancelIf: 'Fiyat girişe gelmeden 2656 üzerine çıkarsa emri sil.', _demo: true
+});
+
+// ---------- Karar doğrulama (AI'ya körü körüne güvenme) ----------
+function validate(d) {
+  const reasons = [];
+  if (d.action === 'NO_TRADE') return { ok: false, reasons: ['AI bu grafikte net bir fırsat görmedi.'] };
+  const e = +d.entry, s = +d.stopLoss, t = +d.takeProfit;
+  if (![e, s, t].every(isFinite)) return { ok: false, reasons: ['AI seviyeleri eksik verdi.'] };
+  const long = d.action === 'BUY_LIMIT';
+  if (long ? !(s < e && e < t) : !(t < e && e < s)) return { ok: false, reasons: ['AI\'nın verdiği stop/hedef sırası tutarsız; güvenilmez.'] };
+  const rr = Math.abs(t - e) / Math.abs(e - s);
+  if (rr < RULES.minRR) reasons.push(`Hedef riskin sadece ${rr.toFixed(2)} katı (en az ${RULES.minRR} gerekli).`);
+  if ((d.confidence || 0) < RULES.minConfidence) reasons.push(`AI'nın güveni düşük (%${Math.round(d.confidence || 0)}).`);
+  const cp = +($('hintPrice').value || d.currentPrice);
+  if (isFinite(cp) && cp > 0) {
+    if (long && cp <= e) reasons.push('Fiyat zaten girişin altında; limit emir anlamını yitirdi.');
+    if (!long && cp >= e) reasons.push('Fiyat zaten girişin üstünde; limit emir anlamını yitirdi.');
+  }
+  return { ok: reasons.length === 0, reasons, rr, long, e, s, t };
+}
+
+let lastDecision = null;
+function showDecision(d) {
+  const box = $('decisionBox'); box.classList.remove('hidden');
+  const v = validate(d);
+  const g = guardState();
+  const go = v.ok && !g.block;
+  const asset = d.asset || $('hintAsset').value.trim() || '?';
+  const head = `<div class="text-[11px] text-tv-muted mono mb-2">${esc(asset)} ${d.timeframe ? '· ' + esc(d.timeframe) : ''} ${d._demo ? '· ÖRNEK' : ''}</div>`;
+
+  if (!go) {
+    const why = g.block ? [g.msg] : v.reasons;
+    box.innerHTML = head + `
+      <div class="rounded-xl border-2 border-tv-red bg-red-950/30 p-4">
+        <div class="text-2xl font-extrabold text-tv-red">ŞU AN İŞLEM ALMA</div>
+        <ul class="mt-2 text-sm text-red-100 list-disc list-inside">${why.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      </div>
+      <p class="text-sm mt-3 leading-relaxed">${esc(d.reasonSimple)}</p>
+      <p class="text-xs text-tv-muted mt-3">İşlem yapmamak da bir karardır: kötü işlemden kaçmak hafta sonunu korur.</p>`;
+    lastDecision = null; return;
+  }
+
+  let riskPct = RULES.riskPct; if (g.protect) riskPct *= RULES.protectFactor;
+  const riskAmt = (settings.balance || 0) * riskPct;
+  const dist = Math.abs(v.e - v.s);
+  const units = dist > 0 ? riskAmt / dist : 0;
+  const isGold = /XAU/i.test(asset);
+  const sizeText = isGold ? `${(units / 100).toFixed(2)} lot (${units.toFixed(2)} ons)` : `${units.toLocaleString('tr-TR', { maximumFractionDigits: units < 10 ? 4 : 2 })} adet/birim`;
+  const color = v.long ? 'tv-green' : 'tv-red';
+  const word = v.long ? 'AL (BUY LIMIT)' : 'SAT (SELL LIMIT)';
+
+  lastDecision = { asset, timeframe: d.timeframe || '', long: v.long, entry: v.e, sl: v.s, tp: v.t, rr: v.rr, riskAmt, demo: !!d._demo };
+
+  box.innerHTML = head + `
+    <div class="rounded-xl border-2 border-${color} p-4 ${v.long ? 'bg-emerald-950/30' : 'bg-red-950/30'}">
+      <div class="text-2xl font-extrabold text-${color}">${word}</div>
+      <div class="text-xs text-tv-muted mt-1">Şu an piyasadan girme. Aşağıdaki fiyata <b>limit emir</b> koy, fiyat gelirse kendisi dolar.</div>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 mono">
+      ${cell('Limit giriş', fmtPrice(v.e), 'text-white border-tv-blue/60')}
+      ${cell('Stop-loss', fmtPrice(v.s), 'text-tv-red border-tv-red/60')}
+      ${cell('Hedef (TP)', fmtPrice(v.t), 'text-tv-green border-tv-green/60')}
+      ${cell('Pozisyon', sizeText, 'text-white border-tv-border')}
+      ${cell('Stop olursan', fmtMoney(-riskAmt), 'text-tv-red border-tv-border')}
+      ${cell('Hedefe gidersen', fmtMoney(riskAmt * v.rr), 'text-tv-green border-tv-border')}
+    </div>
+    <div class="text-sm mt-3 leading-relaxed">${esc(d.reasonSimple)}</div>
+    <div class="text-xs mt-3 space-y-1 text-tv-text">
+      ${d.validFor ? `<div>⏱ <b>Emir süresi:</b> ${esc(d.validFor)}</div>` : ''}
+      ${d.cancelIf ? `<div>✖ <b>İptal et:</b> ${esc(d.cancelIf)}</div>` : ''}
+      <div>🛡 Stop ve hedefi emirle birlikte gir; sonradan elle değiştirme.</div>
+      ${g.protect ? '<div class="text-tv-amber">Hafta artıda olduğu için risk yarıya indirildi (kârı koruma).</div>' : ''}
+      ${g.soft ? `<div class="text-tv-amber">${esc(g.msg)}</div>` : ''}
+    </div>
+    <div class="text-[11px] text-tv-muted mt-2 mono">Risk/ödül 1:${v.rr.toFixed(2)} · AI güveni %${Math.round(d.confidence)}</div>
+    <button id="addTradeBtn" class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-tv-green hover:bg-emerald-500 text-white">Paper emri koydum, deftere ekle</button>`;
+  $('addTradeBtn').onclick = addTrade;
+}
+function cell(label, val, cls) { return `<div class="bg-tv-card border rounded-lg p-2.5 ${cls}"><div class="text-[10px] text-tv-muted uppercase">${label}</div><div class="text-sm font-bold mt-0.5">${val}</div></div>`; }
+
+// ---------- Defter ----------
+function addTrade() {
+  if (!lastDecision) return;
+  journal.unshift(Object.assign({ id: Date.now(), created: Date.now(), status: 'PENDING' }, lastDecision));
+  store.set('smc_journal', journal); lastDecision = null;
+  $('decisionBox').classList.add('hidden'); toast('Deftere eklendi. Sonucu gelince işaretle.', 'ok'); renderAll();
+}
+function setStatus(id, status) {
+  const t = journal.find(x => x.id === id); if (!t) return;
+  if (status === 'MANUAL') {
+    const v = prompt('Elle kapattın. Kâr/zarar tutarı (zarar için eksi):', '0');
+    if (v === null) return; t.manualPnl = parseFloat(String(v).replace(',', '.')) || 0;
+  }
+  t.status = status; t.closed = Date.now(); store.set('smc_journal', journal); renderAll();
+}
+$('clearJournal').onclick = () => { if (confirm('Tüm işlem defteri silinsin mi?')) { journal = []; store.set('smc_journal', journal); renderAll(); } };
+
+const STATUS = { PENDING: ['Emir bekliyor', 'text-tv-blue'], OPEN: ['İşlemde', 'text-tv-amber'], TP: ['Hedef ✓', 'text-tv-green'], SL: ['Stop ✗', 'text-tv-red'], CANCEL: ['Dolmadı / iptal', 'text-tv-muted'], MANUAL: ['Elle kapandı', 'text-tv-text'] };
+
+function renderJournal() {
+  const el = $('journal');
+  if (!journal.length) { el.innerHTML = '<div class="text-tv-muted">Henüz işlem yok.</div>'; return; }
+  el.innerHTML = journal.slice(0, 30).map(t => {
+    const [label, cls] = STATUS[t.status];
+    const p = tradePnl(t);
+    const btns = t.status === 'PENDING'
+      ? btn(t.id, 'OPEN', 'Emir doldu') + btn(t.id, 'CANCEL', 'Dolmadı/iptal')
+      : t.status === 'OPEN' ? btn(t.id, 'TP', 'Hedef oldu') + btn(t.id, 'SL', 'Stop oldu') + btn(t.id, 'MANUAL', 'Elle kapattım') : '';
+    return `<div class="bg-tv-card border border-tv-border rounded-lg p-2.5">
+      <div class="flex justify-between gap-2"><span class="font-semibold text-white">${esc(t.asset)} ${t.long ? 'AL' : 'SAT'}${t.demo ? ' (örnek)' : ''}</span><span class="${cls} font-semibold">${label}</span></div>
+      <div class="mono text-tv-muted mt-1">G ${fmtPrice(t.entry)} · SL ${fmtPrice(t.sl)} · TP ${fmtPrice(t.tp)}${['TP','SL','MANUAL'].includes(t.status) ? ` · <span class="${p >= 0 ? 'text-tv-green' : 'text-tv-red'}">${fmtMoney(p)}</span>` : ''}</div>
+      ${btns ? `<div class="flex flex-wrap gap-1.5 mt-2">${btns}</div>` : ''}
+    </div>`;
+  }).join('');
+  el.querySelectorAll('[data-id]').forEach(b => b.onclick = () => setStatus(+b.dataset.id, b.dataset.s));
+}
+function btn(id, s, txt) { return `<button data-id="${id}" data-s="${s}" class="px-2 py-1 rounded bg-tv-panel border border-tv-border hover:bg-tv-hover">${txt}</button>`; }
+
+function renderWeek() {
+  const w = weekData(Date.now());
+  const el = $('weekPnl');
+  el.textContent = fmtMoney(w.pnl);
+  el.className = 'mono text-4xl font-extrabold mt-2 ' + (w.pnl > 0 ? 'text-tv-green' : w.pnl < 0 ? 'text-tv-red' : 'text-tv-muted');
+  const bal = settings.balance || 0;
+  $('weekStats').textContent = `${w.wins} kazanç · ${w.losses} kayıp` + (bal ? ` · hafta kilidi ${fmtMoney(bal * RULES.weekLockPct)}'de` : '');
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) weeks.push(weekData(Date.now() - i * 7 * 864e5).pnl);
+  const max = Math.max(1, ...weeks.map(Math.abs));
+  $('weekHistory').innerHTML = weeks.map((p, i) => `<div title="${fmtMoney(p)}" class="flex-1 rounded-t ${p > 0 ? 'bg-tv-green' : p < 0 ? 'bg-tv-red' : 'bg-tv-border'}" style="height:${Math.max(4, Math.abs(p) / max * 100)}%"></div>`).join('');
+}
+function renderGuard() {
+  const g = guardState(); const b = $('guardBanner');
+  if (!g.msg) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  b.className = 'rounded-xl p-3 text-sm font-semibold border ' + (g.kind === 'lock' ? 'bg-emerald-950/40 border-tv-green text-emerald-100' : g.block ? 'bg-red-950/40 border-tv-red text-red-100' : 'bg-amber-950/40 border-tv-amber text-amber-100');
+  b.textContent = g.msg;
+}
+function renderAll() { renderWeek(); renderJournal(); renderGuard(); }
+renderAll();
+</script>
 </body>
 </html>
