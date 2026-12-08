@@ -646,7 +646,8 @@ $('scanBtn').onclick = async () => {
       }
     }
     scanList = good;
-    renderScan(results.length, errors, tf);
+    const all = results.reduce((a, x) => { a.n += x.stats.n; a.r += x.stats.exp * x.stats.n; a.w += x.stats.winRate * x.stats.n / 100; return a; }, { n: 0, r: 0, w: 0 });
+    renderScan(results.length, errors, tf, all);
   } catch (e) { toast('Tarama hatası: ' + e.message, 'err'); }
   finally { btn.disabled = false; prog.classList.add('hidden'); }
 };
@@ -664,9 +665,11 @@ function scanDecision(x, tf) {
     _scan: x.stats
   };
 }
-function renderScan(total, errors, tf) {
+function renderScan(total, errors, tf, all) {
   const el = $('scanResults');
-  const head = `<div class="text-[11px] text-tv-muted">${total} parite tarandı${errors.length ? ` · ${errors.length} tanesinin verisi alınamadı` : ''}.</div>`;
+  const avg = all && all.n ? all.r / all.n : 0;
+  const head = `<div class="text-[11px] text-tv-muted">${total} parite tarandı${errors.length ? ` · ${errors.length} tanesinin verisi alınamadı` : ''}.</div>`
+    + (all && all.n ? `<div class="text-xs rounded-lg p-2.5 border ${avg > 0.1 ? 'border-tv-green/50 text-emerald-100' : 'border-tv-amber/60 text-amber-100'} bg-tv-card">📊 <b>Kuralın genel karnesi (${esc(tf)}, tüm taranan pariteler):</b> ${all.n} geçmiş işlem · %${Math.round(all.w / all.n * 100)} hedef · işlem başı ortalama <b>${avg >= 0 ? '+' : ''}${avg.toFixed(2)}R</b> (komisyon dahil). ${avg > 0.1 ? 'Kural genel olarak artıda.' : 'Kural genelde başa baş ya da ekside; tek paritedeki iyi sonuç şans olabilir, dikkatli ol.'}</div>` : '');
   if (!scanList.length) {
     el.innerHTML = head + `<div class="rounded-xl border-2 border-tv-red bg-red-950/30 p-3"><div class="font-extrabold text-tv-red">ŞU AN FIRSAT YOK</div><div class="text-xs text-red-100 mt-1">Hiçbir paritede, hem şu an kurulumu olan hem de geçmişte artı vermiş bir durum yok. Beklemek de bir karar. Daha sonra tekrar tara.</div></div>`;
     return;
