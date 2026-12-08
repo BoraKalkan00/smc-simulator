@@ -85,11 +85,12 @@ const fmt = n => Math.abs(n) >= 10 ? n.toFixed(2) : n.toFixed(Math.abs(n) >= 1 ?
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 (async () => {
-  if (!TOKEN) { console.log('TELEGRAM_BOT_TOKEN secret yok, çıkılıyor.'); return; }
+  const DRY = !TOKEN;
+  if (DRY) console.log('TELEGRAM_BOT_TOKEN yok: deneme modu, mesaj gönderilmeyecek.');
   const st = loadState();
-  const cid = await chatId(st);
-  if (!cid) { console.log('Chat ID bulunamadı: Telegram\'da bota /start yaz.'); saveState(st); return; }
-  if (!st.welcomed) {
+  const cid = DRY ? null : await chatId(st);
+  if (!DRY && !cid) { console.log('Chat ID bulunamadı: Telegram\'da bota /start yaz.'); saveState(st); return; }
+  if (!DRY && !st.welcomed) {
     await tg('sendMessage', { chat_id: cid, text: '✅ SMC Fırsat Botu bağlandı. Piyasayı ~5 dakikada bir tarayıp sadece kurala uyan ve geçmişte artı vermiş fırsatları buraya göndereceğim.' });
     st.welcomed = true;
   }
@@ -121,6 +122,7 @@ const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&
   const good = found.filter(x => x.cand && x.stats.n >= E.SCAN.minSamples && x.stats.exp > 0).sort((a, b) => b.stats.exp - a.stats.exp);
   console.log(`taranan: ${found.length}, uygun: ${good.length}, binance: ${binanceHost}`);
 
+  if (DRY) { good.slice(0, 5).forEach(x => console.log('aday', x.sym, x.tf, x.cand.dir, x.stats)); return; }
   let sentCount = 0;
   for (const x of good) {
     const e = x.cand, key = `${x.sym}|${x.tf}|${e.dir}|${e.entry.toPrecision(6)}`;
