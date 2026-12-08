@@ -23,6 +23,7 @@ async function chatId(st) {
   if (process.env.TELEGRAM_CHAT_ID) return process.env.TELEGRAM_CHAT_ID;
   if (st.chatId) return st.chatId;
   const u = await tg('getUpdates', {});
+  if (!u.ok) console.log('getUpdates hatası:', u.description);
   const msgs = (u.result || []).map(x => x.message || x.channel_post).filter(Boolean);
   if (msgs.length) { st.chatId = String(msgs[msgs.length - 1].chat.id); return st.chatId; }
   return null;
