@@ -30,7 +30,7 @@ tailwind.config = { theme: { extend: {
   <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-white font-bold text-lg">SMC AI Karar Asistanı</h1>
-      <p class="text-xs text-tv-muted">Ekran görüntüsünü at → AI ya "İŞLEM ALMA" der ya da limit, stop, hedef verir</p>
+      <p class="text-xs text-tv-muted">Ekran görüntüsünü at → AI grafiği ve güncel haberleri inceler → "İŞLEM ALMA" der ya da limit, stop, hedef verir</p>
     </div>
     <button id="settingsToggle" class="text-xs bg-tv-card hover:bg-tv-hover border border-tv-border px-3 py-2 rounded-lg">⚙ Ayarlar</button>
   </div>
@@ -54,7 +54,7 @@ tailwind.config = { theme: { extend: {
           <select id="setCurrency"><option value="$">$ (USD)</option><option value="₺">₺ (TL)</option><option value="€">€ (EUR)</option></select>
         </div>
       </div>
-      <p class="text-[11px] text-tv-muted mt-3">Kurallar sabit ve otomatik: işlem başı risk bakiyenin %0,5'i · günde en fazla 2 işlem · ödül riskin en az 2 katı · hafta +%1,5'e ulaşınca kilit · hafta −%2'ye inince dur.</p>
+      <p class="text-[11px] text-tv-muted mt-3">Kurallar sabit ve otomatik: işlem başı risk bakiyenin %0,5'i · günde en fazla 2 işlem · ödül riskin en az 2 katı · hafta +%1,5'e ulaşınca kilit · hafta −%2'ye inince dur · 6 saat içinde yüksek etkili haber varsa veya haberler güçlü şekilde ters yöndeyse işlem yok.</p>
     </section>
 
     <!-- Kural durumu -->
@@ -227,6 +227,43 @@ const SCHEMA = {
   required: ['action', 'confidence', 'reasonSimple']
 };
 
+async function callGemini(payload) {
+  let lastErr;
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (!res.ok) { lastErr = new Error('HTTP ' + res.status); if (res.status === 404 || res.status === 400) continue; throw lastErr; }
+      return await res.json();
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+async function askNews(asset, timeframe) {
+  const now = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+  const prompt = `Şu an ${now} (İstanbul saati). Varlık: ${asset}. Grafik zaman dilimi: ${timeframe || 'bilinmiyor'}.
+Google Search ile şunları araştır:
+1) Bu varlığı etkileyen son 48 saatin önemli haberleri (merkez bankaları, faiz, enflasyon, istihdam, jeopolitik gelişmeler, şirket/sektör haberleri, kripto ise düzenleme ve ETF akışları).
+2) Önümüzdeki 24 saatteki yüksek etkili ekonomik takvim olayları (ör. FED/TCMB/ECB kararı, CPI, NFP, bilanço) ve tam saatleri.
+Sonra neden-sonuç zinciriyle düşün: her haber bu varlığı NEDEN ve HANGİ YÖNE iter, piyasa bunu zaten fiyatladı mı, haberler birbiriyle çelişiyor mu.
+Uydurma; bulamadığın şeyi yazma. Yalnızca şu JSON'u döndür, başka hiçbir metin yazma:
+{"newsBias":"BULLISH veya BEARISH veya NEUTRAL","strength":"WEAK veya MEDIUM veya STRONG","highImpactSoon":true veya false,"nextEvent":"en yakın yüksek etkili olay ve saati (İstanbul) ya da boş","nextEventHours":sayı veya null,"summary":"3-5 cümle, trading bilmeyen birine sade Türkçe","keyPoints":["kısa madde: haber → olası etki"]}`;
+  const j = await callGemini({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.3 }
+  });
+  const cand = j?.candidates?.[0];
+  const txt = (cand?.content?.parts || []).map(p => p.text || '').join('');
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('Haber yanıtı okunamadı');
+  const news = JSON.parse(txt.slice(a, b + 1));
+  news.sources = (cand?.groundingMetadata?.groundingChunks || []).map(c => c.web).filter(w => w && w.uri).slice(0, 6);
+  return news;
+}
+
 async function askGemini() {
   const hint = [];
   if ($('hintAsset').value.trim()) hint.push(`Parite: ${$('hintAsset').value.trim()}`);
@@ -239,27 +276,27 @@ async function askGemini() {
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 }
   };
-  let lastErr;
-  for (const model of MODELS) {
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.key)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      if (!res.ok) { lastErr = new Error('HTTP ' + res.status); if (res.status === 404 || res.status === 400) continue; throw lastErr; }
-      const j = await res.json();
-      const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!txt) throw new Error('Boş yanıt');
-      return JSON.parse(txt);
-    } catch (e) { lastErr = e; }
-  }
-  throw lastErr;
+  const j = await callGemini(payload);
+  const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!txt) throw new Error('Boş yanıt');
+  return JSON.parse(txt);
 }
 
 $('analyzeBtn').onclick = async () => {
   if (!settings.key) { $('settingsBox').classList.remove('hidden'); $('setKey').focus(); toast('Önce Ayarlar\'a Gemini API anahtarını gir.', 'warn'); return; }
   if (!image) return;
   const btn = $('analyzeBtn'); btn.disabled = true; btn.textContent = 'AI grafiği inceliyor...';
-  try { showDecision(await askGemini()); }
+  try {
+    const d = await askGemini();
+    const asset = d.asset || $('hintAsset').value.trim();
+    let news = null;
+    if (asset) {
+      btn.textContent = `${asset} haberleri ve ekonomik takvim araştırılıyor...`;
+      try { news = await askNews(asset, d.timeframe); }
+      catch (e) { news = { error: true }; }
+    }
+    showDecision(d, news);
+  }
   catch (e) { toast('AI yanıt vermedi (' + e.message + '). Anahtarı ve bağlantıyı kontrol et.', 'err'); }
   finally { btn.disabled = false; btn.textContent = 'AI\'ya Tekrar Sor'; }
 };
@@ -270,10 +307,24 @@ $('demoBtn').onclick = () => showDecision({
   validFor: 'Sonraki 3-4 saat (yaklaşık 15 mum)',
   reasonSimple: 'ÖRNEK YANIT. Fiyat aşağıdaki dipleri süpürüp sert yukarı kırdı. Geri çekilirse alıcıların bıraktığı bölgeye denk gelir. Hedef, yukarıdaki tepelerin hemen üstü.',
   cancelIf: 'Fiyat girişe gelmeden 2656 üzerine çıkarsa emri sil.', _demo: true
+}, {
+  newsBias: 'BULLISH', strength: 'MEDIUM', highImpactSoon: false, nextEvent: 'ÖRNEK: Perşembe 16:30 ABD enflasyon verisi', nextEventHours: 44,
+  summary: 'ÖRNEK HABER ÖZETİ. Faiz indirimi beklentisi doları zayıflatıyor, bu da altını destekliyor. Yakın saatlerde büyük bir veri yok.',
+  keyPoints: ['Faiz indirimi beklentisi → dolar zayıf → altın yukarı', 'Jeopolitik gerginlik → güvenli liman talebi → altın yukarı'], sources: []
 });
 
 // ---------- Karar doğrulama (AI'ya körü körüne güvenme) ----------
-function validate(d) {
+function newsReasons(news, long) {
+  const out = [];
+  if (!news || news.error) return out;
+  if (news.highImpactSoon === true || (isFinite(news.nextEventHours) && news.nextEventHours !== null && news.nextEventHours <= 6))
+    out.push(`Yakında yüksek etkili haber var${news.nextEvent ? ': ' + news.nextEvent : ''}. Haber öncesi fiyat sert sıçrar, stop ve hedef rastgele vurulabilir.`);
+  if (news.strength === 'STRONG' && ((long && news.newsBias === 'BEARISH') || (!long && news.newsBias === 'BULLISH')))
+    out.push(`Haberler güçlü şekilde ters yönde (${news.newsBias === 'BULLISH' ? 'yükseliş' : 'düşüş'}). Grafikle haber çelişiyor.`);
+  return out;
+}
+
+function validate(d, news) {
   const reasons = [];
   if (d.action === 'NO_TRADE') return { ok: false, reasons: ['AI bu grafikte net bir fırsat görmedi.'] };
   const e = +d.entry, s = +d.stopLoss, t = +d.takeProfit;
@@ -288,13 +339,30 @@ function validate(d) {
     if (long && cp <= e) reasons.push('Fiyat zaten girişin altında; limit emir anlamını yitirdi.');
     if (!long && cp >= e) reasons.push('Fiyat zaten girişin üstünde; limit emir anlamını yitirdi.');
   }
+  reasons.push(...newsReasons(news, long));
   return { ok: reasons.length === 0, reasons, rr, long, e, s, t };
 }
 
 let lastDecision = null;
-function showDecision(d) {
+function newsHtml(news) {
+  if (!news) return '<div class="mt-4 text-xs text-tv-muted">Parite okunamadığı için haber araştırılmadı. Parite kutusuna yazıp tekrar sor.</div>';
+  if (news.error) return '<div class="mt-4 text-xs text-tv-amber">Haberler alınamadı (Gemini arama limiti veya bağlantı). Karar sadece grafiğe dayanıyor; yakın zamanda önemli haber olup olmadığını kendin kontrol et.</div>';
+  const biasTxt = { BULLISH: 'Yükseliş yönlü', BEARISH: 'Düşüş yönlü', NEUTRAL: 'Nötr' }[news.newsBias] || 'Nötr';
+  const strTxt = { WEAK: 'zayıf', MEDIUM: 'orta', STRONG: 'güçlü' }[news.strength] || '';
+  const col = news.newsBias === 'BULLISH' ? 'text-tv-green' : news.newsBias === 'BEARISH' ? 'text-tv-red' : 'text-tv-muted';
+  const src = (news.sources || []).map(w => `<a href="${esc(w.uri)}" target="_blank" rel="noopener" class="underline hover:text-white">${esc(w.title || 'kaynak')}</a>`).join(' · ');
+  return `<div class="mt-4 bg-tv-card border border-tv-border rounded-xl p-3">
+    <div class="flex justify-between items-center"><span class="text-xs font-bold text-white">📰 Haber analizi</span><span class="text-xs font-bold ${col}">${biasTxt}${strTxt ? ' · ' + strTxt : ''}</span></div>
+    <p class="text-sm mt-2 leading-relaxed">${esc(news.summary)}</p>
+    ${(news.keyPoints || []).length ? `<ul class="mt-2 text-xs list-disc list-inside space-y-0.5">${news.keyPoints.map(k => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
+    ${news.nextEvent ? `<div class="mt-2 text-xs ${news.highImpactSoon ? 'text-tv-amber font-semibold' : 'text-tv-muted'}">📅 Sıradaki önemli olay: ${esc(news.nextEvent)}</div>` : ''}
+    ${src ? `<div class="mt-2 text-[11px] text-tv-muted">Kaynaklar: ${src}</div>` : ''}
+  </div>`;
+}
+
+function showDecision(d, news) {
   const box = $('decisionBox'); box.classList.remove('hidden');
-  const v = validate(d);
+  const v = validate(d, news);
   const g = guardState();
   const go = v.ok && !g.block;
   const asset = d.asset || $('hintAsset').value.trim() || '?';
@@ -308,7 +376,7 @@ function showDecision(d) {
         <ul class="mt-2 text-sm text-red-100 list-disc list-inside">${why.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       </div>
       <p class="text-sm mt-3 leading-relaxed">${esc(d.reasonSimple)}</p>
-      <p class="text-xs text-tv-muted mt-3">İşlem yapmamak da bir karardır: kötü işlemden kaçmak hafta sonunu korur.</p>`;
+      <p class="text-xs text-tv-muted mt-3">İşlem yapmamak da bir karardır: kötü işlemden kaçmak hafta sonunu korur.</p>` + newsHtml(news);
     lastDecision = null; return;
   }
 
@@ -345,6 +413,7 @@ function showDecision(d) {
       ${g.soft ? `<div class="text-tv-amber">${esc(g.msg)}</div>` : ''}
     </div>
     <div class="text-[11px] text-tv-muted mt-2 mono">Risk/ödül 1:${v.rr.toFixed(2)} · AI güveni %${Math.round(d.confidence)}</div>
+    ${newsHtml(news)}
     <button id="addTradeBtn" class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-tv-green hover:bg-emerald-500 text-white">Paper emri koydum, deftere ekle</button>`;
   $('addTradeBtn').onclick = addTrade;
 }
