@@ -30,7 +30,7 @@ tailwind.config = { theme: { extend: {
   <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-white font-bold text-lg">SMC AI Karar Asistanı</h1>
-      <p class="text-xs text-tv-muted">Ekran görüntüsünü at → AI grafiği ve güncel haberleri inceler → "İŞLEM ALMA" der ya da limit, stop, hedef verir</p>
+      <p class="text-xs text-tv-muted">"Fırsat Tara" ile tüm paritelere bak ya da ekran görüntüsünü at → AI grafiği ve güncel haberleri inceler → "İŞLEM ALMA" der ya da limit, stop, hedef verir</p>
     </div>
     <button id="settingsToggle" class="text-xs bg-tv-card hover:bg-tv-hover border border-tv-border px-3 py-2 rounded-lg">⚙ Ayarlar</button>
   </div>
@@ -49,6 +49,10 @@ tailwind.config = { theme: { extend: {
           <label>Gemini API anahtarı (ücretsiz: aistudio.google.com)</label>
           <input type="password" id="setKey" autocomplete="off" placeholder="AIza...">
         </div>
+        <div class="sm:col-span-2">
+          <label>Twelve Data API anahtarı (Nasdaq/altın/forex taraması için, ücretsiz: twelvedata.com)</label>
+          <input type="password" id="setTdKey" autocomplete="off" placeholder="Opsiyonel">
+        </div>
         <div><label>Paper hesap bakiyesi</label><input type="number" id="setBalance" step="any"></div>
         <div><label>Para birimi</label>
           <select id="setCurrency"><option value="$">$ (USD)</option><option value="₺">₺ (TL)</option><option value="€">€ (EUR)</option></select>
@@ -59,6 +63,20 @@ tailwind.config = { theme: { extend: {
 
     <!-- Kural durumu -->
     <section id="guardBanner" class="hidden rounded-xl p-3 text-sm font-semibold border"></section>
+
+    <!-- Fırsat tarayıcı -->
+    <section class="bg-tv-panel border-2 border-tv-blue/60 rounded-xl p-4">
+      <h2 class="text-white font-semibold text-sm">🔎 Fırsat Tara</h2>
+      <p class="text-xs text-tv-muted mt-1">Tüm paritelerin gerçek mumlarına bakar, SMC kuralına (likidite süpürme + yapı kırılımı + FVG) uyan kurulumları bulur. Her pariteyi aynı kuralla geçmişte test eder; sadece geçmişte artı vermiş olanları gösterir. En iyi adaylar için haberleri de inceler.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
+        <div><label>Zaman dilimi</label><select id="scanTf"><option value="15m">15 dakika</option><option value="1h" selected>1 saat</option><option value="4h">4 saat</option></select></div>
+        <label class="flex items-center gap-2 text-xs text-white mt-5"><input type="checkbox" id="scanCrypto" checked style="width:auto"> Kripto (Binance, ~40 parite)</label>
+        <label class="flex items-center gap-2 text-xs text-white mt-5"><input type="checkbox" id="scanTd" style="width:auto"> Nasdaq + Altın + Forex</label>
+      </div>
+      <button id="scanBtn" class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-tv-blue hover:bg-blue-600 disabled:bg-tv-card disabled:text-tv-muted text-white transition">Şu Anki Fırsatları Bul</button>
+      <div id="scanProgress" class="hidden mt-2 text-xs text-tv-muted mono"></div>
+      <div id="scanResults" class="mt-3 flex flex-col gap-2"></div>
+    </section>
 
     <!-- Yükleme -->
     <section class="bg-tv-panel border border-tv-border rounded-xl p-4">
@@ -129,7 +147,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-const settings = Object.assign({ key: '', balance: 10000, currency: '$' }, store.get('smc_settings', {}));
+const settings = Object.assign({ key: '', tdKey: '', balance: 10000, currency: '$' }, store.get('smc_settings', {}));
 let journal = store.get('smc_journal', []);
 let image = null;
 
@@ -146,11 +164,12 @@ function toast(msg, type) {
 }
 
 // ---------- Ayarlar ----------
-$('setKey').value = settings.key; $('setBalance').value = settings.balance; $('setCurrency').value = settings.currency;
+$('setKey').value = settings.key; $('setTdKey').value = settings.tdKey; $('setBalance').value = settings.balance; $('setCurrency').value = settings.currency;
 if (!settings.key) $('settingsBox').classList.remove('hidden');
 $('settingsToggle').onclick = () => $('settingsBox').classList.toggle('hidden');
-['setKey', 'setBalance', 'setCurrency'].forEach(id => $(id).addEventListener('change', () => {
+['setKey', 'setTdKey', 'setBalance', 'setCurrency'].forEach(id => $(id).addEventListener('change', () => {
   settings.key = $('setKey').value.trim();
+  settings.tdKey = $('setTdKey').value.trim();
   settings.balance = parseFloat($('setBalance').value) || 0;
   settings.currency = $('setCurrency').value;
   store.set('smc_settings', settings); renderAll();
@@ -333,8 +352,8 @@ function validate(d, news) {
   if (long ? !(s < e && e < t) : !(t < e && e < s)) return { ok: false, reasons: ['AI\'nın verdiği stop/hedef sırası tutarsız; güvenilmez.'] };
   const rr = Math.abs(t - e) / Math.abs(e - s);
   if (rr < RULES.minRR) reasons.push(`Hedef riskin sadece ${rr.toFixed(2)} katı (en az ${RULES.minRR} gerekli).`);
-  if ((d.confidence || 0) < RULES.minConfidence) reasons.push(`AI'nın güveni düşük (%${Math.round(d.confidence || 0)}).`);
-  const cp = +($('hintPrice').value || d.currentPrice);
+  if (!d._scan && (d.confidence || 0) < RULES.minConfidence) reasons.push(`AI'nın güveni düşük (%${Math.round(d.confidence || 0)}).`);
+  const cp = d._scan ? +d.currentPrice : +($('hintPrice').value || d.currentPrice);
   if (isFinite(cp) && cp > 0) {
     if (long && cp <= e) reasons.push('Fiyat zaten girişin altında; limit emir anlamını yitirdi.');
     if (!long && cp >= e) reasons.push('Fiyat zaten girişin üstünde; limit emir anlamını yitirdi.');
@@ -412,7 +431,8 @@ function showDecision(d, news) {
       ${g.protect ? '<div class="text-tv-amber">Hafta artıda olduğu için risk yarıya indirildi (kârı koruma).</div>' : ''}
       ${g.soft ? `<div class="text-tv-amber">${esc(g.msg)}</div>` : ''}
     </div>
-    <div class="text-[11px] text-tv-muted mt-2 mono">Risk/ödül 1:${v.rr.toFixed(2)} · AI güveni %${Math.round(d.confidence)}</div>
+    ${d._scan ? `<div class="mt-3 text-xs bg-tv-card border border-tv-border rounded-lg p-2.5">📊 <b>Geçmiş test (gerçek veri):</b> bu kural ${esc(asset)} grafiğinde son ~${d._scan.days} günde <b>${d._scan.n}</b> kez işleme dönüştü. <b>%${d._scan.winRate}</b>'i hedefe gitti; işlem başı ortalama <b>${d._scan.exp >= 0 ? '+' : ''}${d._scan.exp.toFixed(2)}R</b> (komisyon dahil). Az örnek = düşük güvenilirlik.</div>` : ''}
+    <div class="text-[11px] text-tv-muted mt-2 mono">Risk/ödül 1:${v.rr.toFixed(2)}${d._scan ? '' : ` · AI güveni %${Math.round(d.confidence)}`}</div>
     ${newsHtml(news)}
     <button id="addTradeBtn" class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-tv-green hover:bg-emerald-500 text-white">Paper emri koydum, deftere ekle</button>`;
   $('addTradeBtn').onclick = addTrade;
@@ -476,6 +496,197 @@ function renderGuard() {
   b.className = 'rounded-xl p-3 text-sm font-semibold border ' + (g.kind === 'lock' ? 'bg-emerald-950/40 border-tv-green text-emerald-100' : g.block ? 'bg-red-950/40 border-tv-red text-red-100' : 'bg-amber-950/40 border-tv-amber text-amber-100');
   b.textContent = g.msg;
 }
+// ================= FIRSAT TARAYICI =================
+const SCAN = { k: 3, waitBars: 24, holdBars: 100, rr: 2, minSamples: 6, maxDistAtr: 3, cryptoCount: 40 };
+const TD_SYMBOLS = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'QQQ', 'SPY', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'META', 'GOOGL', 'TSLA', 'AMD', 'NFLX', 'AVGO'];
+const CRYPTO_EXCLUDE = /^(USDC|FDUSD|TUSD|USDP|DAI|EUR|AEUR|BUSD|USD1|XUSD|PAXG|USDE|EURI)USDT$|(UP|DOWN|BULL|BEAR)USDT$/;
+const BINANCE_HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
+const TF_HOURS = { '15m': 0.25, '1h': 1, '4h': 4 };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function binanceGet(path) {
+  for (const h of BINANCE_HOSTS) { try { const r = await fetch(h + path); if (r.ok) return await r.json(); } catch (e) {} }
+  throw new Error('Binance verisine erişilemedi');
+}
+async function cryptoUniverse() {
+  const t = await binanceGet('/api/v3/ticker/24hr');
+  return t.filter(x => x.symbol.endsWith('USDT') && !CRYPTO_EXCLUDE.test(x.symbol) && +x.quoteVolume > 0)
+    .sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, SCAN.cryptoCount).map(x => x.symbol);
+}
+async function binanceCandles(sym, tf) {
+  const k = await binanceGet(`/api/v3/klines?symbol=${sym}&interval=${tf}&limit=1000`);
+  const C = { o: [], h: [], l: [], c: [] };
+  k.slice(0, -1).forEach(x => { C.o.push(+x[1]); C.h.push(+x[2]); C.l.push(+x[3]); C.c.push(+x[4]); }); // son (kapanmamış) mum hariç
+  C.last = +k[k.length - 1][4];
+  return C;
+}
+async function tdCandles(sym, tf) {
+  const iv = { '15m': '15min', '1h': '1h', '4h': '4h' }[tf];
+  const r = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sym)}&interval=${iv}&outputsize=1000&apikey=${encodeURIComponent(settings.tdKey)}`);
+  const j = await r.json();
+  if (j.status !== 'ok' || !j.values) throw new Error(j.message || 'Twelve Data hatası');
+  const v = j.values.slice().reverse();
+  const C = { o: [], h: [], l: [], c: [] };
+  v.forEach(x => { C.o.push(+x.open); C.h.push(+x.high); C.l.push(+x.low); C.c.push(+x.close); });
+  C.last = C.c[C.c.length - 1];
+  return C;
+}
+
+function atrArr(C) {
+  const n = C.c.length, a = new Array(n).fill(NaN); let s = 0;
+  for (let i = 1; i < n; i++) {
+    const tr = Math.max(C.h[i] - C.l[i], Math.abs(C.h[i] - C.c[i - 1]), Math.abs(C.l[i] - C.c[i - 1]));
+    if (i <= 14) { s += tr; if (i === 14) a[i] = s / 14; } else a[i] = (a[i - 1] * 13 + tr) / 14;
+  }
+  return a;
+}
+function pivots(C, k) {
+  const n = C.c.length, ph = [], pl = [];
+  for (let i = k; i < n - k; i++) {
+    let isH = true, isL = true;
+    for (let j = 1; j <= k; j++) {
+      if (!(C.h[i] > C.h[i - j] && C.h[i] >= C.h[i + j])) isH = false;
+      if (!(C.l[i] < C.l[i - j] && C.l[i] <= C.l[i + j])) isL = false;
+    }
+    if (isH) ph.push(i); if (isL) pl.push(i);
+  }
+  return { ph, pl };
+}
+// Kural: likidite süpürme (önceki 20 mumun dibinin/tepesinin ötesine fitil) → yapı kırılımı (son swing'in kapanışla kırılması) → bu hareketteki son FVG'nin ortasına limit, stop süpürülen dibin/tepenin ötesine, hedef 2R.
+function detectSetups(C, atr) {
+  const n = C.c.length, k = SCAN.k, { ph, pl } = pivots(C, k), ev = [];
+  for (const dir of [1, -1]) {
+    const piv = dir === 1 ? ph : pl; let ptr = -1;
+    for (let j = 60; j < n; j++) {
+      while (ptr + 1 < piv.length && piv[ptr + 1] + k < j) ptr++;
+      if (ptr < 0) continue;
+      const p = piv[ptr], lvl = dir === 1 ? C.h[p] : C.l[p];
+      const brk = dir === 1 ? (C.c[j] > lvl && C.c[j - 1] <= lvl) : (C.c[j] < lvl && C.c[j - 1] >= lvl);
+      if (!brk) continue;
+      let m = p; for (let i = p; i <= j; i++) if (dir === 1 ? C.l[i] < C.l[m] : C.h[i] > C.h[m]) m = i;
+      let ref = dir === 1 ? Infinity : -Infinity;
+      for (let i = Math.max(0, p - 20); i < p; i++) ref = dir === 1 ? Math.min(ref, C.l[i]) : Math.max(ref, C.h[i]);
+      const ext = dir === 1 ? C.l[m] : C.h[m];
+      if (!(dir === 1 ? ext < ref : ext > ref)) continue;
+      let fv = null;
+      for (let x = j; x >= m + 2; x--) {
+        if (dir === 1 && C.l[x] > C.h[x - 2]) { fv = [C.h[x - 2], C.l[x]]; break; }
+        if (dir === -1 && C.h[x] < C.l[x - 2]) { fv = [C.h[x], C.l[x - 2]]; break; }
+      }
+      if (!fv) continue;
+      const A = atr[j]; if (!isFinite(A) || A <= 0) continue;
+      const entry = (fv[0] + fv[1]) / 2;
+      if (dir === 1 ? entry >= C.c[j] : entry <= C.c[j]) continue;
+      const sl = ext - dir * 0.1 * A, R = Math.abs(entry - sl);
+      if (R < 0.5 * A || R > 4 * A) continue;
+      ev.push({ dir, j, entry, sl, tp: entry + dir * SCAN.rr * R, R, atr: A });
+    }
+  }
+  return ev;
+}
+function simulateSetup(C, e, fee) {
+  const n = C.c.length; let fill = -1;
+  for (let i = e.j + 1; i < n && i <= e.j + SCAN.waitBars; i++) {
+    const filled = e.dir === 1 ? C.l[i] <= e.entry : C.h[i] >= e.entry;
+    if (filled) { fill = i; break; }
+    if (e.dir === 1 ? C.h[i] >= e.tp : C.l[i] <= e.tp) return { status: 'MISSED' };
+  }
+  if (fill < 0) return { status: e.j + SCAN.waitBars < n ? 'EXPIRED' : 'PENDING' };
+  const cost = fee * 2 * e.entry / e.R;
+  for (let i = fill; i < n && i <= fill + SCAN.holdBars; i++) {
+    if (e.dir === 1 ? C.l[i] <= e.sl : C.h[i] >= e.sl) return { status: 'DONE', r: -1 - cost }; // aynı mumda ikisi de olursa stop sayılır (temkinli)
+    if (i > fill && (e.dir === 1 ? C.h[i] >= e.tp : C.l[i] <= e.tp)) return { status: 'DONE', r: SCAN.rr - cost };
+  }
+  if (fill + SCAN.holdBars < n) return { status: 'DONE', r: (C.c[fill + SCAN.holdBars] - e.entry) * e.dir / e.R - cost };
+  return { status: 'OPEN' };
+}
+function analyzeSymbol(sym, C, fee, tf) {
+  const atr = atrArr(C), ev = detectSetups(C, atr), n = C.c.length;
+  const done = [], pending = [];
+  ev.forEach(e => { const r = simulateSetup(C, e, fee); if (r.status === 'DONE') done.push(r.r); else if (r.status === 'PENDING') pending.push(e); });
+  const wins = done.filter(x => x > 0).length;
+  const stats = { n: done.length, winRate: done.length ? Math.round(wins / done.length * 100) : 0, exp: done.length ? done.reduce((a, b) => a + b, 0) / done.length : 0, days: Math.round(n * TF_HOURS[tf] / 24) };
+  const cur = C.last;
+  const cand = pending.filter(e => (e.dir === 1 ? cur > e.entry : cur < e.entry) && Math.abs(cur - e.entry) <= SCAN.maxDistAtr * e.atr).sort((a, b) => b.j - a.j)[0] || null;
+  return { sym, stats, cand, price: cur };
+}
+
+let scanList = [];
+$('scanBtn').onclick = async () => {
+  const tf = $('scanTf').value, useC = $('scanCrypto').checked, useT = $('scanTd').checked;
+  if (!useC && !useT) { toast('En az bir piyasa seç.', 'warn'); return; }
+  if (useT && !settings.tdKey) { $('settingsBox').classList.remove('hidden'); $('setTdKey').focus(); toast('Nasdaq/altın/forex için Ayarlar\'a ücretsiz Twelve Data anahtarı gir.', 'warn'); return; }
+  const btn = $('scanBtn'), prog = $('scanProgress'); btn.disabled = true; prog.classList.remove('hidden'); $('scanResults').innerHTML = '';
+  const results = [], errors = [];
+  try {
+    if (useC) {
+      prog.textContent = 'Binance pariteleri alınıyor...';
+      const syms = await cryptoUniverse();
+      for (let i = 0; i < syms.length; i += 6) {
+        prog.textContent = `Kripto taranıyor: ${Math.min(i + 6, syms.length)}/${syms.length}`;
+        await Promise.all(syms.slice(i, i + 6).map(async s => {
+          try { results.push(Object.assign(analyzeSymbol(s, await binanceCandles(s, tf), 0.001, tf), { market: 'Kripto' })); } catch (e) { errors.push(s); }
+        }));
+      }
+    }
+    if (useT) {
+      for (let i = 0; i < TD_SYMBOLS.length; i++) {
+        const s = TD_SYMBOLS[i];
+        prog.textContent = `Nasdaq/altın/forex taranıyor: ${i + 1}/${TD_SYMBOLS.length} (${s}) — ücretsiz plan dakikada 8 istek, biraz sürer`;
+        try { results.push(Object.assign(analyzeSymbol(s, await tdCandles(s, tf), 0.0005, tf), { market: s.includes('/') ? 'Altın/Forex' : 'Nasdaq' })); } catch (e) { errors.push(s); }
+        if (i < TD_SYMBOLS.length - 1) await sleep(8000);
+      }
+    }
+    let good = results.filter(x => x.cand && x.stats.n >= SCAN.minSamples && x.stats.exp > 0)
+      .sort((a, b) => b.stats.exp - a.stats.exp).slice(0, 5);
+    if (good.length && settings.key) {
+      for (let i = 0; i < Math.min(3, good.length); i++) {
+        prog.textContent = `En iyi adaylar için haberler inceleniyor: ${good[i].sym}`;
+        try { good[i].news = await askNews(good[i].sym, tf); } catch (e) { good[i].news = { error: true }; }
+      }
+    }
+    scanList = good;
+    renderScan(results.length, errors, tf);
+  } catch (e) { toast('Tarama hatası: ' + e.message, 'err'); }
+  finally { btn.disabled = false; prog.classList.add('hidden'); }
+};
+
+function scanDecision(x, tf) {
+  const e = x.cand, long = e.dir === 1;
+  return {
+    asset: x.sym, timeframe: tf, currentPrice: x.price, action: long ? 'BUY_LIMIT' : 'SELL_LIMIT',
+    entry: e.entry, stopLoss: e.sl, takeProfit: e.tp, confidence: null,
+    validFor: `${SCAN.waitBars} mum (≈ ${Math.round(SCAN.waitBars * TF_HOURS[tf])} saat). Dolmazsa emri sil.`,
+    cancelIf: `Fiyat girişe gelmeden ${fmtPrice(e.tp)} seviyesine ulaşırsa fırsat kaçtı, emri sil.`,
+    reasonSimple: long
+      ? 'Fiyat aşağıdaki dipleri süpürüp (stopları toplayıp) sert yukarı döndü ve son tepeyi kırdı. Bu hareket arkasında bir boşluk (FVG) bıraktı. Fiyat bu boşluğa geri gelirse alım yapılır; stop, süpürülen dibin altında.'
+      : 'Fiyat yukarıdaki tepeleri süpürüp (stopları toplayıp) sert aşağı döndü ve son dibi kırdı. Bu hareket arkasında bir boşluk (FVG) bıraktı. Fiyat bu boşluğa geri gelirse satış yapılır; stop, süpürülen tepenin üstünde.',
+    _scan: x.stats
+  };
+}
+function renderScan(total, errors, tf) {
+  const el = $('scanResults');
+  const head = `<div class="text-[11px] text-tv-muted">${total} parite tarandı${errors.length ? ` · ${errors.length} tanesinin verisi alınamadı` : ''}.</div>`;
+  if (!scanList.length) {
+    el.innerHTML = head + `<div class="rounded-xl border-2 border-tv-red bg-red-950/30 p-3"><div class="font-extrabold text-tv-red">ŞU AN FIRSAT YOK</div><div class="text-xs text-red-100 mt-1">Hiçbir paritede, hem şu an kurulumu olan hem de geçmişte artı vermiş bir durum yok. Beklemek de bir karar. Daha sonra tekrar tara.</div></div>`;
+    return;
+  }
+  el.innerHTML = head + scanList.map((x, i) => {
+    const long = x.cand.dir === 1, n = x.news;
+    const newsBlock = n && !n.error ? newsReasons(n, long) : [];
+    const badge = !n ? '<span class="text-tv-muted">haber bakılmadı</span>' : n.error ? '<span class="text-tv-amber">haber alınamadı</span>' : newsBlock.length ? '<span class="text-tv-red">haber uyarısı</span>' : '<span class="text-tv-green">haber engeli yok</span>';
+    return `<button data-scan="${i}" class="text-left bg-tv-card border border-tv-border hover:border-tv-blue rounded-lg p-3 transition">
+      <div class="flex justify-between items-center gap-2"><span class="font-bold text-white">${esc(x.sym)} <span class="text-[10px] text-tv-muted font-normal">${esc(x.market)}</span></span><span class="text-xs font-bold ${long ? 'text-tv-green' : 'text-tv-red'}">${long ? 'AL LİMİT' : 'SAT LİMİT'}</span></div>
+      <div class="text-[11px] mono text-tv-muted mt-1">Geçmiş: ${x.stats.n} işlem · %${x.stats.winRate} hedef · ort. ${x.stats.exp >= 0 ? '+' : ''}${x.stats.exp.toFixed(2)}R · ${badge}</div>
+    </button>`;
+  }).join('') + `<div class="text-[11px] text-tv-muted">Sıralama: geçmiş testte işlem başı ortalama kazanca göre. Detay ve sayılar için birine dokun.</div>`;
+  el.querySelectorAll('[data-scan]').forEach(b => b.onclick = () => {
+    const x = scanList[+b.dataset.scan];
+    showDecision(scanDecision(x, tf), x.news || null);
+    $('decisionBox').scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
 function renderAll() { renderWeek(); renderJournal(); renderGuard(); }
 renderAll();
 </script>
